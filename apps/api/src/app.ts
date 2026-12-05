@@ -7,6 +7,12 @@ import { loadConfig, type Config } from './config.js';
 import { publishPaidChecks } from './hedera/events.js';
 import { DisabledPublisher, createPublisher, type HcsPublisher } from './hedera/publisher.js';
 import { registerInternalEvents } from './internal/events.js';
+import {
+  createSentinelMcpHandler,
+  resolveMcpPayer,
+  type FetchLike,
+  type McpPayerStatus,
+} from './mcp/server.js';
 import { getTransaction } from '@sentinel/shared/mirror';
 import {
   X402Gateway,
@@ -38,6 +44,14 @@ export interface AppDeps {
   /** Clock in epoch ms (stale reservations). */
   now?: () => number;
   logger?: Logger;
+  /** MCP adapter overrides (tests). Defaults: the app config, in-process fetch into this app. */
+  mcp?: {
+    /** Config the MCP tool uses for its payer and its payment guard. Defaults to `config`. */
+    config?: Config;
+    /** Used instead of global fetch when SENTINEL_SELF_URL is set. */
+    httpFetch?: FetchLike;
+    payer?: McpPayerStatus;
+  };
 }
 
 const send = (c: Context, r: HttpResult): Response => c.body(r.body, r.status as 200, r.headers);
@@ -129,6 +143,17 @@ export function createApp(deps: AppDeps): Hono {
     return send(c, result);
   });
 
+  // MCP over Streamable HTTP, stateless: a fresh server per request. The tool buys through
+  // POST /v1/check above (in-process via app.fetch, or SENTINEL_SELF_URL over HTTP).
+  const mcp = createSentinelMcpHandler({
+    config: deps.mcp?.config ?? config,
+    payer: deps.mcp?.payer,
+    httpFetch: deps.mcp?.httpFetch,
+    appFetch: (input, init) => Promise.resolve(app.fetch(new Request(input, init))),
+    logger,
+  });
+  app.all('/mcp', (c) => mcp.fetch(c.req.raw));
+
   return app;
 }
 
@@ -136,6 +161,7 @@ export interface EnvApp {
   app: Hono;
   config: Config;
   publisher: HcsPublisher;
+  mcpPayer: McpPayerStatus;
 }
 
 /**
@@ -146,6 +172,7 @@ export function buildAppFromEnv(env: Record<string, string | undefined> = proces
   const config = loadConfig(env);
   const logger: Logger = console;
   const publisher = createPublisher(config);
+  const mcpPayer = resolveMcpPayer(config);
   const app = createApp({
     config,
     checkService: createMockCheckService(config),
@@ -159,8 +186,9 @@ export function buildAppFromEnv(env: Record<string, string | undefined> = proces
         },
     mirror: { getTransaction: (txId) => getTransaction(config.mirrorNodeUrl, txId) },
     logger,
+    mcp: { payer: mcpPayer },
   });
-  return { app, config, publisher };
+  return { app, config, publisher, mcpPayer };
 }
 
 export function createAppFromEnv(env: Record<string, string | undefined> = process.env): Hono {

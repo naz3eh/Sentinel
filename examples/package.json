@@ -1,0 +1,31 @@
+{
+  "name": "sentinel-examples",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Buy a Sentinel pre-trade check over x402 with your own Hedera testnet account.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "buy": "tsx buy-a-check.ts",
+    "associate": "tsx associate-usdc.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@x402/core": "2.33.0",
+    "@x402/fetch": "2.33.0",
+    "@x402/hedera": "2.33.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "eslint": "^10",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

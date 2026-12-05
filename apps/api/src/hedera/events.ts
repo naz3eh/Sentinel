@@ -1,6 +1,6 @@
 import { HCS_EVENT_VERSION, HcsEvent, type HcsEvent as HcsEventT } from '@sentinel/shared';
 import type { Config } from '../config.js';
-import { USDC_DECIMALS, isTeamAccount } from '../config.js';
+import { USDC_DECIMALS, isTeamAccount, type TeamConfig } from '../config.js';
 import { canonicalHash, type PaidCheckRecord } from '../x402/paid-check.js';
 import type { HcsPublisher } from './publisher.js';
 
@@ -9,7 +9,7 @@ import type { HcsPublisher } from './publisher.js';
 
 const TX_ID = /^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$/;
 
-type EventConfig = Pick<Config, 'network' | 'operatorId' | 'sellerAccountId' | 'teamAccountIds'>;
+type EventConfig = Pick<Config, 'network'> & TeamConfig;
 
 /** One paid check that settled: revenue from the buyer. */
 export function servicePaymentEvent(
