@@ -23,7 +23,7 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 1. Mobile layout. 2. "View raw" polish. 3. Multiple oracle feeds (HBAR/USD only). 4. Books "trading P&L" chart (keep table). Never cut: refusal + executed swap on HashScan, non-team sale, ENS → paid check.
 
 ## Blocked / risks (tell Nazeeh early)
-- **Testnet pool for the swap (Viraz).** Brief notes WHBAR 0.0.15058 ↔ Circle USDC 0.0.429274 had no direct pool on testnet; 0.0.5449 is a different test token. x402 payments will use Circle USDC 0.0.429274 (Circle faucet supports Hedera testnet). Need Viraz to confirm which pool the swap uses before step 4 — the report must name the real token IDs.
+- **Testnet route (Viraz, verified 5 Dec).** SaucerSwap V1 factory returned `0xF25a66c45C9bc839127eF51Fb157180aFCCde45f` for WHBAR `0.0.15058` and Circle USDC `0.0.429274` at [block 43,967,341](https://hashscan.io/testnet/block/43967341). The one-HBAR quote was 0.041722 USDC. Oracle deviation was 699 bps against the 150 bps cap, so the check returned `wait`. Recheck before signing. See the [market-check handoff](apps/api/MARKETS.md).
 - **Non-team buyer (Most Profitable).** Need a real outside person/agent to pay by Sun afternoon. Action: line someone up tonight; the sample client (step 5) is what we send them.
 - **Paid outside input (Most Profitable).** Candidate: a third-party x402 endpoint on Hedera testnet (e.g. the public hbar402 HBAR spot endpoint) — verify it is live in step 3 before relying on it.
 - **Idempotency storage on serverless.** In-memory works locally; Vercel needs a store (Upstash Redis) or we host apps/api on a long-running box. Decide in step 2.

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "market:check": "tsx src/markets/cli.ts",
     "lint": "eslint src test",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -12,10 +13,14 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@sentinel/shared": "workspace:*",
-    "hono": "^4.13.23"
+    "canonicalize": "^2.1.0",
+    "hono": "^4.13.23",
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^10",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
