@@ -190,8 +190,14 @@ export async function readTopicEvents(
   } else {
     url = new URL(`${base}/api/v1/topics/${encodeURIComponent(topicId)}/messages`);
     url.searchParams.set('order', order);
+    // Sequence numbers start at 1 and the mirror rejects `gt:0` with HTTP 400, so an `after` of
+    // 0 or less in asc order means "from the start" (no filter). In desc order nothing can come
+    // before sequence number 1.
     if (opts.after !== undefined) {
-      url.searchParams.set('sequencenumber', `${order === 'asc' ? 'gt' : 'lt'}:${opts.after}`);
+      if (order === 'desc' && opts.after <= 1) return { events: [], invalid: [], next: null };
+      if (order === 'desc' || opts.after >= 1) {
+        url.searchParams.set('sequencenumber', `${order === 'asc' ? 'gt' : 'lt'}:${opts.after}`);
+      }
     }
   }
 

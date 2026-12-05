@@ -12,7 +12,7 @@ Status key: `todo` · `doing` · `blocked` · `done` (done = acceptance checks p
 | 1c | packages/shared zod mirrors + reportHash (JCS) + vitest suite | Sat 8 PM | done | fixtures validate (zod + ajv); symbol ID, decimal amount, swap_result w/o receivedOut, decision w/o verdict rejected; HCS events ≤ 1024 B |
 | 1d | Freeze schemas at 0.1.0 with agreed decisions (verdict mapping, txId cap, HBAR note) | Sat 8 PM | doing | mapping + txId tests pass in zod and ajv; fixture hash recomputed; no `-draft` left |
 | 2 | x402 endpoint (`POST /v1/check`) with mocked check | Sat 11 PM | todo | 402 challenge; paid call returns report + settlementId; repeat = same result; reused payment + different payload rejected; `?mode=sample` free and labelled |
-| 3 | HCS publisher + mirror-node reader | Sun 1 AM | code done; **live check blocked on `.env`** (verify operator → associate USDC → create topic → smoke test) | one event of each type published on testnet and read back via mirror node, schema-valid |
+| 3 | HCS publisher + mirror-node reader | Sun 1 AM | done (live testnet smoke test passed); oracle7 purchase (3b) on hold | one event of each type published on testnet and read back via mirror node, schema-valid |
 | 4 | Swap mock for Viraz's check (stub interface until handover) | Sun 10 AM | todo | contract test: Viraz's output validates against check-report schema |
 | 5 | MCP adapter (Streamable HTTP, tool `sentinel_check` → x402 endpoint) + sample client | Sun 12 PM | todo | outside script with its own testnet account pays and receives a report through MCP |
 | 6 | Frontend: Decisions + Books from HCS, then Discover | Sun 4 PM | todo | loads from mirror node only; skeleton/error/empty states; view-raw toggle; 1280px looks right |
@@ -38,7 +38,10 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - Operator = seller. Its key lives only in our API's `.env`. The operator is the HCS submit key, and gets associated with USDC `0.0.429274`.
 - Viraz's treasury agent has its own account (listed in `TEAM_ACCOUNT_IDS`, always `team: true`). It publishes `decision` / `swap_result` through `POST /internal/events` (bearer `INTERNAL_EVENTS_SECRET`, compared in constant time). Only our x402 layer writes `service_payment` / `input_expense`.
 - API host: Railway (always-on), idempotency in SQLite (better-sqlite3) on a Railway volume (`IDEMPOTENCY_DB_PATH`). Web: Vercel.
-- HCS topic: _not created yet_ (waiting for `.env`).
+- **Operator / seller:** `0.0.11735699` (ECDSA, 1000 HBAR at setup) — https://hashscan.io/testnet/account/0.0.11735699
+- **USDC association** `0.0.429274`: SUCCESS — https://hashscan.io/testnet/transaction/0.0.11735699-1796491155-096665534
+- **HCS audit-log topic `HCS_TOPIC_ID=0.0.11749094`** (memo `sentinel audit log v0.1.0`, submit key = operator, no admin key → immutable). https://hashscan.io/testnet/topic/0.0.11749094 · created in https://hashscan.io/testnet/transaction/0.0.11735699-1796491158-709064882. **Example events never go here** (hcs-smoke has a hard refusal, no override).
+- **Smoke topic `HCS_SMOKE_TOPIC_ID=0.0.11749095`** (EXAMPLE data only) — https://hashscan.io/testnet/topic/0.0.11749095
 
 ## Shared schema decisions (0.1.0, agreed by Nazeeh Sat 5 Dec)
 1. Native HBAR is `0.0.0` in tokenIn/tokenOut; the pool leg (WHBAR) is identified inside the quote.
@@ -63,3 +66,15 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - Sat 5 Dec ~8:20 PM: step 2 passed review. Re-ran lint, typecheck, test (shared 71/71, api 22/22) and web build: all exit 0. Read `paid-check.ts`. Live smoke test against x402.org: unpaid → 402, sample → 200 (labelled, resize), garbage payment header → 400. Idempotency store is still in memory; the deploy choice (always-on host vs Vercel + Upstash) is waiting on Nazeeh.
 - Sat 5 Dec ~8:45 PM: step 3 code (`prompts/03-hcs-mirror-store.md`) delegated: publisher, browser-safe mirror reader, `/internal/events`, SQLite store, settle-timeout recovery via the mirror (the payment txId comes from the signed transaction bytes), and scripts. On-chain actions are blocked: there is no `.env` in the repo yet.
 - Sat 5 Dec ~9:15 PM: step 3 code passed review. Re-ran lint, typecheck, test (shared 81/81, api 82/82) and web build: all exit 0. Read the recovery path, the `/internal/events` auth and the on-chain scripts. Stopped an orphaned dev server left behind by the step 2 subagent's smoke test (`SELLER_ACCOUNT_ID=0.0.1234`, port 8787). `.gitignore` now covers `apps/api/data/`, `*.sqlite*` and `*.db*`. Paid requests now wait for the HCS publish (retried once) before returning 200.
+- Sat 5 Dec ~9:30 PM: `.env` has only `INTERNAL_EVENTS_SECRET`. HEDERA_OPERATOR_ID and HEDERA_OPERATOR_KEY are missing, so the on-chain steps are paused. Outside-input survey (nothing paid):
+  - **usevouch** (`/v1/price?pair=HBAR-USDC`): live, answered at 15:13 UTC today. 0.003 USDC (3000 raw, dynamic pricing), payTo 0.0.11726403. Returns `{pair, price, status: AGREED|…, timestamp, sources[{source, outlier}]}`. Each answer is signed (EIP-191) and logged to HCS topic 0.0.11726423. Owner unknown: identities are vouch.eth, ERC-8004 #248 and the HOL registry; no public repo. It is itself an entrant in the same track (public books at /v1/books), and its testnet sources include oracle7.
+  - **oracle7.lien.eth** (`/quote/HBAR-USD`): live. 0.01 HBAR (1,000,000 tinybars), payTo 0.0.11716440. Returns `{pair, price, change1hPct, volatility1hAnnualised, source: "coinbase-exchange 1m candles"}`. Owner: the "lien" project (ENS lien.eth); no public repo found. Free info at `/`.
+  - **hbar402**: dead (308 loop). Owner OkeyAmy (github.com/OkeyAmy/hbar402); last push Nov 18. Per its README it would return HBAR/USD, 24h change, volume and market cap via CoinGecko.
+- Sat 5 Dec ~9:55 PM: step 3 went live on testnet.
+  - verify-operator: `0.0.11735699`, ECDSA_SECP256K1, 1000 HBAR, and the key matches the account.
+  - USDC associated. Audit topic 0.0.11749094 and smoke topic 0.0.11749095 created.
+  - hcs-smoke passed: 4 events (one of each type) published and read back via the mirror, all valid and equal.
+  - The audit topic has 0 messages.
+  - Fixed a real bug: the mirror node rejects `sequencenumber=gt:0` with a 400; regression test added.
+  - Fixed `.env`: `INTERNAL_EVENTS_SECRET` appeared twice and the later, empty copy won. Removed the empty line.
+  - `create-topic` gained `--smoke`. `buy-oracle7-once.ts` is committed but has NOT been run: oracle7 is on hold until Nazeeh confirms the accounts with Viraz.
