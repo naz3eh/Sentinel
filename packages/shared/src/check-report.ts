@@ -13,9 +13,9 @@ import {
   Verdict,
 } from './common.js';
 
-// Mirror of shared/check-report.schema.json (DRAFT 0.1.0). Keep in lockstep with the JSON schema.
+// Mirror of shared/check-report.schema.json (0.1.0). Keep in lockstep with the JSON schema.
 
-export const CHECK_REPORT_SCHEMA_VERSION = 'sentinel.check-report/0.1.0-draft';
+export const CHECK_REPORT_SCHEMA_VERSION = 'sentinel.check-report/0.1.0';
 
 export const Token = z
   .object({
@@ -70,7 +70,7 @@ export const ReasonCode = z.enum([
   'KILL_SWITCH',
 ]);
 
-export const CheckReport = z
+const CheckReportObject = z
   .object({
     schemaVersion: z.literal(CHECK_REPORT_SCHEMA_VERSION),
     requestId: RequestId,
@@ -103,7 +103,43 @@ export const CheckReport = z
   })
   .strict();
 
+/** Allowed reasonCodes per verdict. Mirrors the JSON schema's allOf/if/then rules. */
+export const REASON_CODES_BY_VERDICT = {
+  accept: ['OK'],
+  resize: ['PRICE_IMPACT_EXCEEDED', 'SLIPPAGE_EXCEEDED', 'INSUFFICIENT_LIQUIDITY'],
+  wait: ['ORACLE_STALE', 'POOL_STALE', 'ORACLE_DEVIATION', 'QUOTE_FAILED', 'KILL_SWITCH'],
+} as const satisfies Record<z.infer<typeof Verdict>, readonly ReasonCode[]>;
+
+function checkVerdictMapping(
+  r: Pick<z.infer<typeof CheckReportObject>, 'verdict' | 'reasonCode' | 'largestPassingSize'>,
+  ctx: z.RefinementCtx,
+): void {
+  const allowed: readonly ReasonCode[] = REASON_CODES_BY_VERDICT[r.verdict];
+  if (!allowed.includes(r.reasonCode)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reasonCode'],
+      message: `reasonCode must be one of ${allowed.join(', ')} when verdict is ${r.verdict}`,
+    });
+  }
+  if (r.verdict === 'resize' && r.largestPassingSize === null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['largestPassingSize'],
+      message: 'largestPassingSize must be a raw amount when verdict is resize',
+    });
+  }
+}
+
+export const CheckReport = CheckReportObject.superRefine(checkVerdictMapping);
+
+/** What the upstream check returns: the report before the Sentinel x402 layer adds reportHash. */
+export const CheckReportWithoutHash = CheckReportObject.omit({ reportHash: true }).superRefine(
+  checkVerdictMapping,
+);
+
 export type CheckReport = z.infer<typeof CheckReport>;
+export type CheckReportWithoutHash = z.infer<typeof CheckReportWithoutHash>;
 export type Token = z.infer<typeof Token>;
 export type Limits = z.infer<typeof Limits>;
 export type Quote = z.infer<typeof Quote>;

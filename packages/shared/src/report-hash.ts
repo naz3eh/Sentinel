@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
-import type { CheckReport } from './check-report.js';
-
-export type CheckReportWithoutHash = Omit<CheckReport, 'reportHash'>;
+import type { CheckReport, CheckReportWithoutHash } from './check-report.js';
 
 /** sha256 of the RFC 8785 (JCS) canonical JSON of the report with reportHash removed. */
 export function computeReportHash(report: CheckReportWithoutHash | CheckReport): string {

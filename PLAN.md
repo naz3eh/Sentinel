@@ -8,8 +8,9 @@ Status key: `todo` · `doing` · `blocked` · `done` (done = acceptance checks p
 | # | Step | Target (IST) | Status | Acceptance checks |
 |---|------|--------------|--------|-------------------|
 | 1a | Monorepo scaffold (apps/web, apps/api, packages/shared), strict TS, lint, typecheck | Sat 8 PM | done | install, lint, typecheck, test, web build all exit 0; no .env committed |
-| 1b | Draft shared schemas (DRAFT, verbatim from brief) | Sat 8 PM | **waiting for Nazeeh's OK** | files match brief Appendix A |
+| 1b | Draft shared schemas (DRAFT, verbatim from brief) | Sat 8 PM | done | files match brief Appendix A; Nazeeh OK'd with decisions below |
 | 1c | packages/shared zod mirrors + reportHash (JCS) + vitest suite | Sat 8 PM | done | fixtures validate (zod + ajv); symbol ID, decimal amount, swap_result w/o receivedOut, decision w/o verdict rejected; HCS events ≤ 1024 B |
+| 1d | Freeze schemas at 0.1.0 with agreed decisions (verdict mapping, txId cap, HBAR note) | Sat 8 PM | doing | mapping + txId tests pass in zod and ajv; fixture hash recomputed; no `-draft` left |
 | 2 | x402 endpoint (`POST /v1/check`) with mocked check | Sat 11 PM | todo | 402 challenge; paid call returns report + settlementId; repeat = same result; reused payment + different payload rejected; `?mode=sample` free and labelled |
 | 3 | HCS publisher + mirror-node reader | Sun 1 AM | todo | one event of each type published on testnet and read back via mirror node, schema-valid |
 | 4 | Swap mock for Viraz's check (stub interface until handover) | Sun 10 AM | todo | contract test: Viraz's output validates against check-report schema |
@@ -29,19 +30,24 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - **Paid outside input (Most Profitable).** Candidate: a third-party x402 endpoint on Hedera testnet (e.g. the public hbar402 HBAR spot endpoint) — verify it is live in step 3 before relying on it.
 - **Idempotency storage on serverless.** In-memory works locally; Vercel needs a store (Upstash Redis) or we host apps/api on a long-running box. Decide in step 2.
 - **Facilitator.** `https://x402.org/facilitator` supports `hedera:testnet` only — fine, we're testnet.
-- **Sepolia ETH** needed for ENS registration + text records (step 7).
+- **Sepolia ETH + Sepolia USDC/test DAI** for ENS (step 7). ENSv2 registration fees are paid in a stablecoin (plus an approval tx); ETH is still needed for gas and text records.
 
-## Open questions on the shared schemas (need Nazeeh + Viraz)
-1. Native HBAR as `0.0.0` in `tokenIn/tokenOut` (pool leg is WHBAR) — or put WHBAR's ID there?
-2. Amounts as integer strings in smallest units + `decimals` per token — OK for Viraz's code?
-3. `reportHash` = sha256 of RFC 8785 canonical JSON without `reportHash`. Who computes it — Viraz's check or my x402 layer? (Proposal: my layer, so it is always consistent.)
-4. `direction` enum `HBAR_TO_USDC | USDC_TO_HBAR` as a label only — fine?
-5. Verdict mapping: `accept` → `OK`; `resize` → `PRICE_IMPACT_EXCEEDED | SLIPPAGE_EXCEEDED | INSUFFICIENT_LIQUIDITY` + `largestPassingSize`; `wait` → everything else. Enforce in schema, or leave as convention?
-6. Schema gap: `txId` pattern has no digit limit, so a schema-valid event can exceed 1024 B (`serializeHcsEvent` still throws). Cap it, e.g. `^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$`?
-7. Added beyond the minimum: `mode` (paid/sample), `minOutput`, `poolPrice`, `generatedAt`, `schemaVersion`; on HCS events `verdict`, `action`, `settlementId`, `expectedOut`, `receivedOut`, `feeTinybars`. Keep or trim?
+## Shared schema decisions (0.1.0, agreed by Nazeeh Sat 5 Dec)
+1. Native HBAR is `0.0.0` in tokenIn/tokenOut; the pool leg (WHBAR) is identified inside the quote.
+2. Amounts are integer strings in the smallest unit, plus `decimals` per token.
+3. `reportHash` is computed in our x402 layer. Viraz's check returns the report without it (`CheckReportWithoutHash`).
+4. All extra fields are kept (report: mode, minOutput, poolPrice, generatedAt, schemaVersion; event: verdict, action, settlementId, expectedOut, receivedOut, feeTinybars).
+5. The verdict mapping is enforced in the JSON schema and zod: accept→OK; resize→PRICE_IMPACT_EXCEEDED|SLIPPAGE_EXCEEDED|INSUFFICIENT_LIQUIDITY with non-null largestPassingSize; wait→everything else.
+6. `txId` is capped at `^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$`.
+
+**HCS size guard:** schema validity does NOT guarantee ≤ 1024 B (uncapped entity-ID digits in `amount.asset`, unbounded fractional seconds in `time`, control characters escaped by JSON). An event of ASCII fields at their max limits is 924 B. `serializeHcsEvent` is the real guard: always publish through it.
+
+**Viraz has NOT yet confirmed 1, 2 and 4.** Anything he changes there is only a fixture and type update (schema + zod + fixtures), not a redesign.
 
 ## Log
 - Sat 5 Dec ~7 PM: brief read, plan written, scaffold delegated, schemas drafted + validated against example fixtures (`shared/examples/`, clearly labelled EXAMPLE).
 - Sat 5 Dec ~7:30 PM: step 1a passed review (lint, typecheck, test, web build all exit 0). Inter is self-hosted via @fontsource-variable/inter, so the build needs no network access. TypeScript is pinned to ~6.0 because typescript-eslint and eslint-config-next don't support 7 yet.
 - Sat 5 Dec ~7:15 PM: session resumed. Re-ran step 1a checks (all exit 0). Found step 1 missing the zod mirrors / reportHash / schema tests from the brief → step 1c (`prompts/01c-shared-zod.md`) delegated.
 - Sat 5 Dec ~7:25 PM: step 1c passed review — re-ran lint, typecheck, test (shared 41/41, api 1/1), web build: all exit 0. Example fixture reportHash matches computed JCS hash. Note: `@sentinel/shared` index pulls in `node:crypto`; web may need a browser-safe entry later.
+- Sat 5 Dec ~7:40 PM: Nazeeh OK'd the schemas with decisions 1–6 → step 1d (`prompts/01d-schema-v0.1.0.md`) delegated. Commit identity set repo-local to Nazeeh <naz3eh noreply>; step 1c commit re-authored (was never pushed).
+- Sat 5 Dec ~7:50 PM: step 1d passed review. Re-ran lint, typecheck, test (shared 58/58, api 1/1) and web build: all exit 0. No `-draft` left. New fixture hash `sha256:b7bc3c0d…55e5`, verified independently with canonicalize + sha256.

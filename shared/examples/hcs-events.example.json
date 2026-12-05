@@ -1,6 +1,6 @@
 [
   {
-    "v": "0.1.0-draft",
+    "v": "0.1.0",
     "type": "decision",
     "requestId": "example-resize-0001",
     "network": "hedera:testnet",
@@ -16,12 +16,12 @@
     },
     "policyVersion": "p0.1",
     "reasonCode": "PRICE_IMPACT_EXCEEDED",
-    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "reportHash": "sha256:b7bc3c0d5a496452c4b71c26ed09c4e047d2664317c1c7f86a7d3ae12b8455e5",
     "verdict": "resize",
     "action": "refuse"
   },
   {
-    "v": "0.1.0-draft",
+    "v": "0.1.0",
     "type": "service_payment",
     "requestId": "example-resize-0001",
     "network": "hedera:testnet",
@@ -37,12 +37,12 @@
     },
     "policyVersion": "p0.1",
     "reasonCode": "OK",
-    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "reportHash": "sha256:b7bc3c0d5a496452c4b71c26ed09c4e047d2664317c1c7f86a7d3ae12b8455e5",
     "txId": "0.0.2222@1764943201.000000000",
     "settlementId": "example-settlement-0001"
   },
   {
-    "v": "0.1.0-draft",
+    "v": "0.1.0",
     "type": "swap_result",
     "requestId": "example-accept-0002",
     "network": "hedera:testnet",
@@ -58,7 +58,7 @@
     },
     "policyVersion": "p0.1",
     "reasonCode": "OK",
-    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "reportHash": "sha256:b7bc3c0d5a496452c4b71c26ed09c4e047d2664317c1c7f86a7d3ae12b8455e5",
     "txId": "0.0.1111@1764943320.000000000",
     "expectedOut": "17700000",
     "receivedOut": "17690000",

@@ -10,9 +10,9 @@ import {
   Verdict,
 } from './common.js';
 
-// Mirror of shared/hcs-event.schema.json (DRAFT 0.1.0). Keep in lockstep with the JSON schema.
+// Mirror of shared/hcs-event.schema.json (0.1.0). Keep in lockstep with the JSON schema.
 
-export const HCS_EVENT_VERSION = '0.1.0-draft';
+export const HCS_EVENT_VERSION = '0.1.0';
 /** One HCS chunk. A serialized event must fit in this many UTF-8 bytes. */
 export const HCS_MAX_BYTES = 1024;
 
@@ -51,7 +51,7 @@ export const HcsEvent = z
     reportHash: ReportHashString,
     txId: z
       .string()
-      .regex(/^0\.0\.[0-9]+@[0-9]+\.[0-9]+$/)
+      .regex(/^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$/)
       .optional(),
     verdict: Verdict.optional(),
     action: z.enum(['none', 'swap', 'refuse']).optional(),

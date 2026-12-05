@@ -5,6 +5,7 @@ import addFormatsModule from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import {
   CheckReport,
+  CheckReportWithoutHash,
   HCS_MAX_BYTES,
   HcsEvent,
   computeReportHash,
@@ -51,8 +52,29 @@ describe.each(reportValidators)('check report (%s)', (_name, valid) => {
     expect(valid(exampleReport)).toBe(true);
   });
 
-  it('accepts largestPassingSize = null', () => {
-    expect(valid({ ...clone(exampleReport), largestPassingSize: null })).toBe(true);
+  it('accepts a valid accept/OK variant', () => {
+    expect(valid({ ...clone(exampleReport), verdict: 'accept', reasonCode: 'OK' })).toBe(true);
+  });
+
+  it('accepts a valid wait/ORACLE_STALE variant with largestPassingSize = null', () => {
+    const r = { ...clone(exampleReport), verdict: 'wait', reasonCode: 'ORACLE_STALE' };
+    expect(valid({ ...r, largestPassingSize: null })).toBe(true);
+  });
+
+  it('rejects accept + PRICE_IMPACT_EXCEEDED', () => {
+    expect(valid({ ...clone(exampleReport), verdict: 'accept' })).toBe(false);
+  });
+
+  it('rejects resize with largestPassingSize = null', () => {
+    expect(valid({ ...clone(exampleReport), largestPassingSize: null })).toBe(false);
+  });
+
+  it('rejects resize + ORACLE_STALE', () => {
+    expect(valid({ ...clone(exampleReport), reasonCode: 'ORACLE_STALE' })).toBe(false);
+  });
+
+  it('rejects wait + OK', () => {
+    expect(valid({ ...clone(exampleReport), verdict: 'wait', reasonCode: 'OK' })).toBe(false);
   });
 
   it('rejects a token symbol in place of an ID', () => {
@@ -114,6 +136,35 @@ describe.each(eventValidators)('hcs event (%s)', (_name, valid) => {
   it('rejects an unknown extra property', () => {
     expect(valid({ ...clone(decisionEvent), extra: 1 })).toBe(false);
   });
+
+  it('accepts a txId at the digit caps', () => {
+    const txId = `0.0.${'9'.repeat(10)}@${'9'.repeat(12)}.${'9'.repeat(9)}`;
+    expect(valid({ ...clone(swapEvent), txId })).toBe(true);
+  });
+
+  it('rejects a txId with 13 seconds digits', () => {
+    expect(valid({ ...clone(swapEvent), txId: `0.0.1111@${'1'.repeat(13)}.0` })).toBe(false);
+  });
+});
+
+describe('CheckReportWithoutHash', () => {
+  it('accepts the example minus reportHash', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { reportHash: _h, ...rest } = clone(exampleReport);
+    expect(CheckReportWithoutHash.safeParse(rest).success).toBe(true);
+  });
+
+  it('rejects the example with reportHash (strict)', () => {
+    expect(CheckReportWithoutHash.safeParse(clone(exampleReport)).success).toBe(false);
+  });
+
+  it('applies the verdict mapping', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { reportHash: _h, ...rest } = clone(exampleReport);
+    expect(
+      CheckReportWithoutHash.safeParse({ ...rest, verdict: 'wait', reasonCode: 'OK' }).success,
+    ).toBe(false);
+  });
 });
 
 describe('serializeHcsEvent', () => {
@@ -127,8 +178,14 @@ describe('serializeHcsEvent', () => {
   );
 
   it('throws on an oversized event', () => {
-    // Schema-valid (txId's digit runs are unbounded in the schema) but over 1024 bytes.
-    const big: HcsEvent = { ...clone(swapEvent), txId: `0.0.1111@${'1'.repeat(1100)}.0` };
+    // txId is now capped, so it can no longer inflate an event. Strings are still capped in
+    // characters, not bytes: JSON.stringify escapes a control character to 6 bytes (\u0001), so
+    // counterparty.id (max 80) and settlementId (max 100) alone reach 1080 bytes.
+    const big: HcsEvent = {
+      ...clone(swapEvent),
+      counterparty: { id: '\u0001'.repeat(80), team: false },
+      settlementId: '\u0001'.repeat(100),
+    };
     expect(HcsEvent.safeParse(big).success).toBe(true);
     expect(ajvEvent(big)).toBe(true);
     expect(() => serializeHcsEvent(big)).toThrow(/byte limit/);
