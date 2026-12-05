@@ -240,6 +240,7 @@ settings, no login.
 - Never fake revenue, receipts or tx IDs. Example data is allowed only in tests and fixtures, and must
   be clearly labelled EXAMPLE.
 - Prefer small, boring, working code over clever code.
+- **Commits are authored by Nazeeh only.** Use the repo's git identity (`git config user.name/user.email`), never add `Co-Authored-By`, "Generated with Claude Code" or any Claude trailer to commits or PRs. `.claude/settings.json` disables attribution; keep it that way.
 - **Ask me first** before anything that spends real funds or is hard to undo:
   - registering the ENS name;
   - creating the HCS topic;
