@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./mirror": "./src/mirror.ts"
   },
   "scripts": {
     "lint": "eslint src test",

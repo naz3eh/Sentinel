@@ -4,6 +4,10 @@ import { z } from 'zod';
 export const USDC_DECIMALS = 6;
 export const DEFAULT_TESTNET_USDC = '0.0.429274';
 export const DEFAULT_FACILITATOR_URL = 'https://x402.org/facilitator';
+export const DEFAULT_TESTNET_MIRROR_URL = 'https://testnet.mirrornode.hedera.com';
+export const DEFAULT_MAINNET_MIRROR_URL = 'https://mainnet.mirrornode.hedera.com';
+export const DEFAULT_IDEMPOTENCY_DB_PATH = './data/idempotency.sqlite';
+export const MIN_INTERNAL_SECRET_LENGTH = 32;
 
 export type HederaNetwork = z.infer<typeof Network>;
 
@@ -18,6 +22,21 @@ export interface Config {
   /** The same price in raw USDC units (6 decimals), e.g. `10000`. */
   priceRaw: string;
   facilitatorUrl: string;
+  /** Hedera operator (fee payer and HCS submit key holder). HCS publishing is off without it. */
+  operatorId: string | undefined;
+  /**
+   * Operator private key as given in env (hex or DER). Never log this; config objects must not be
+   * printed whole.
+   */
+  operatorKey: string | undefined;
+  /** HCS audit-log topic. HCS publishing is off without it. */
+  hcsTopicId: string | undefined;
+  mirrorNodeUrl: string;
+  /** Extra team accounts besides the operator and seller. */
+  teamAccountIds: string[];
+  /** Bearer secret for POST /internal/events. The route is 503 without it. */
+  internalEventsSecret: string | undefined;
+  idempotencyDbPath: string;
 }
 
 /**
@@ -53,6 +72,30 @@ const EnvSchema = z.object({
   USDC_TOKEN_ID: optional(HederaEntityId),
   X402_PRICE_USDC: optional(z.string()).transform((v) => v ?? '0.01'),
   X402_FACILITATOR_URL: optional(z.string().url()).transform((v) => v ?? DEFAULT_FACILITATOR_URL),
+  HEDERA_OPERATOR_ID: optional(HederaEntityId),
+  // Only presence is checked here; the key is parsed in hedera/client.ts. A custom message keeps
+  // zod from echoing the value.
+  HEDERA_OPERATOR_KEY: optional(z.string({ invalid_type_error: 'must be a string' })),
+  HCS_TOPIC_ID: optional(HederaEntityId),
+  MIRROR_NODE_URL: optional(z.string().url()),
+  TEAM_ACCOUNT_IDS: optional(z.string()).transform((v, ctx) => {
+    const ids = (v ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    for (const id of ids) {
+      if (!HederaEntityId.safeParse(id).success) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `"${id}" is not an entity ID 0.0.N` });
+      }
+    }
+    return ids;
+  }),
+  INTERNAL_EVENTS_SECRET: optional(
+    z.string().refine((v) => v.length >= MIN_INTERNAL_SECRET_LENGTH, {
+      message: `must be at least ${MIN_INTERNAL_SECRET_LENGTH} characters`,
+    }),
+  ),
+  IDEMPOTENCY_DB_PATH: optional(z.string()).transform((v) => v ?? DEFAULT_IDEMPOTENCY_DB_PATH),
 });
 
 /** Read and validate config from an env-like record. Throws with a readable message. */
@@ -77,10 +120,32 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   return {
     network: e.HEDERA_NETWORK,
-    sellerAccountId: e.SELLER_ACCOUNT_ID,
+    // The seller defaults to the operator, so one funded account is enough for a demo.
+    sellerAccountId: e.SELLER_ACCOUNT_ID ?? e.HEDERA_OPERATOR_ID,
     usdcTokenId,
     priceUsdc: e.X402_PRICE_USDC,
     priceRaw,
     facilitatorUrl: e.X402_FACILITATOR_URL,
+    operatorId: e.HEDERA_OPERATOR_ID,
+    operatorKey: e.HEDERA_OPERATOR_KEY,
+    hcsTopicId: e.HCS_TOPIC_ID,
+    mirrorNodeUrl:
+      e.MIRROR_NODE_URL ??
+      (e.HEDERA_NETWORK === 'hedera:mainnet'
+        ? DEFAULT_MAINNET_MIRROR_URL
+        : DEFAULT_TESTNET_MIRROR_URL),
+    teamAccountIds: e.TEAM_ACCOUNT_IDS,
+    internalEventsSecret: e.INTERNAL_EVENTS_SECRET,
+    idempotencyDbPath: e.IDEMPOTENCY_DB_PATH,
   };
+}
+
+/** True for the operator, the seller and anything in TEAM_ACCOUNT_IDS. */
+export function isTeamAccount(
+  config: Pick<Config, 'operatorId' | 'sellerAccountId' | 'teamAccountIds'>,
+  id: string,
+): boolean {
+  return (
+    id === config.operatorId || id === config.sellerAccountId || config.teamAccountIds.includes(id)
+  );
 }

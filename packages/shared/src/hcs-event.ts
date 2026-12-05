@@ -89,7 +89,8 @@ export type HcsEventType = z.infer<typeof HcsEventType>;
 export function serializeHcsEvent(e: HcsEvent): string {
   const parsed = HcsEvent.parse(e);
   const json = JSON.stringify(parsed);
-  const bytes = Buffer.byteLength(json, 'utf8');
+  // TextEncoder, not Buffer, so this module stays browser-safe (it is imported by ./mirror).
+  const bytes = new TextEncoder().encode(json).length;
   if (bytes > HCS_MAX_BYTES) {
     throw new Error(`HCS event is ${bytes} bytes, over the ${HCS_MAX_BYTES}-byte limit`);
   }

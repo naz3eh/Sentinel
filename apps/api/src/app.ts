@@ -4,15 +4,21 @@ import { Hono, type Context } from 'hono';
 import type { CheckService } from './check/service.js';
 import { createMockCheckService } from './check/mock.js';
 import { loadConfig, type Config } from './config.js';
+import { publishPaidChecks } from './hedera/events.js';
+import { DisabledPublisher, createPublisher, type HcsPublisher } from './hedera/publisher.js';
+import { registerInternalEvents } from './internal/events.js';
+import { getTransaction } from '@sentinel/shared/mirror';
 import {
   X402Gateway,
   handlePaidCheck,
   handleSampleCheck,
   type HttpResult,
   type Logger,
+  type MirrorLookup,
   type OnPaidCheck,
 } from './x402/paid-check.js';
-import { InMemoryIdempotencyStore, type IdempotencyStore } from './x402/store.js';
+import { SqliteIdempotencyStore } from './x402/sqlite-store.js';
+import type { IdempotencyStore } from './x402/store.js';
 
 export type { PaidCheckRecord, OnPaidCheck } from './x402/paid-check.js';
 
@@ -21,20 +27,34 @@ export interface AppDeps {
   checkService: CheckService;
   facilitator: FacilitatorClient;
   store: IdempotencyStore;
-  /** Called once per settled paid check. Step 3 publishes HCS events here. */
+  /** Called once per settled paid check. createAppFromEnv publishes a service_payment event. */
   onPaidCheck?: OnPaidCheck;
+  /** HCS publisher for POST /internal/events. Without it that route answers 502. */
+  publisher?: HcsPublisher;
+  /** Mirror lookups for settle-timeout recovery. */
+  mirror?: MirrorLookup;
+  /** Delay between mirror polls (tests inject an instant one). */
+  sleep?: (ms: number) => Promise<void>;
+  /** Clock in epoch ms (stale reservations). */
+  now?: () => number;
   logger?: Logger;
 }
 
 const send = (c: Context, r: HttpResult): Response => c.body(r.body, r.status as 200, r.headers);
 
 export function createApp(deps: AppDeps): Hono {
-  const { config, checkService, store, onPaidCheck } = deps;
+  const { config, checkService, store, onPaidCheck, mirror, sleep, now } = deps;
   const logger = deps.logger ?? console;
   const gateway = new X402Gateway(config, deps.facilitator);
   const app = new Hono();
 
   app.get('/health', (c) => c.json({ ok: true, service: 'sentinel-api' }));
+
+  registerInternalEvents(app, {
+    config,
+    publisher: deps.publisher ?? new DisabledPublisher('no publisher configured'),
+    logger,
+  });
 
   app.get('/v1/check', (c) => {
     c.header('Allow', 'POST');
@@ -87,7 +107,7 @@ export function createApp(deps: AppDeps): Hono {
         {
           error: 'PAID_MODE_DISABLED',
           message:
-            'Paid checks are not configured on this server (SELLER_ACCOUNT_ID is not set). Use ?mode=sample.',
+            'Paid checks are not configured on this server (neither SELLER_ACCOUNT_ID nor HEDERA_OPERATOR_ID is set). Use ?mode=sample.',
         },
         503,
       );
@@ -95,7 +115,7 @@ export function createApp(deps: AppDeps): Hono {
 
     // 3-4. Paid mode.
     const result = await handlePaidCheck(
-      { checkService, gateway, store, onPaidCheck, logger },
+      { checkService, gateway, store, onPaidCheck, logger, mirror, sleep, now },
       {
         request: parsed.data,
         paymentHeader: c.req.header('PAYMENT-SIGNATURE') ?? c.req.header('X-PAYMENT'),
@@ -112,16 +132,37 @@ export function createApp(deps: AppDeps): Hono {
   return app;
 }
 
-/** The app as configured from the environment. Paid mode needs SELLER_ACCOUNT_ID. */
-export function createAppFromEnv(env: Record<string, string | undefined> = process.env): Hono {
+export interface EnvApp {
+  app: Hono;
+  config: Config;
+  publisher: HcsPublisher;
+}
+
+/**
+ * The app as configured from the environment: SQLite idempotency, HCS publishing when the topic
+ * and operator are set, and mirror-node settle recovery. Paid mode needs a seller (or operator).
+ */
+export function buildAppFromEnv(env: Record<string, string | undefined> = process.env): EnvApp {
   const config = loadConfig(env);
-  return createApp({
+  const logger: Logger = console;
+  const publisher = createPublisher(config);
+  const app = createApp({
     config,
     checkService: createMockCheckService(config),
     facilitator: new HTTPFacilitatorClient({ url: config.facilitatorUrl }),
-    store: new InMemoryIdempotencyStore(),
-    onPaidCheck: async () => {},
+    store: new SqliteIdempotencyStore(config.idempotencyDbPath),
+    publisher,
+    onPaidCheck: publisher.enabled
+      ? publishPaidChecks(publisher, config, logger)
+      : async (r) => {
+          logger.error(`HCS publishing is disabled; service_payment ${r.requestId} not published`);
+        },
+    mirror: { getTransaction: (txId) => getTransaction(config.mirrorNodeUrl, txId) },
+    logger,
   });
+  return { app, config, publisher };
 }
 
-export const app = createAppFromEnv();
+export function createAppFromEnv(env: Record<string, string | undefined> = process.env): Hono {
+  return buildAppFromEnv(env).app;
+}

@@ -8,3 +8,4 @@ ignoredBuiltDependencies:
 
 onlyBuiltDependencies:
   - esbuild
+  - better-sqlite3

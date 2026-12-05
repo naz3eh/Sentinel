@@ -17,9 +17,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createMockCheckService } from '../src/check/mock.js';
 import type { CheckService } from '../src/check/service.js';
-import { loadConfig, toRawUnits, type Config } from '../src/config.js';
+import { isTeamAccount, loadConfig, toRawUnits, type Config } from '../src/config.js';
 import type { PaidCheckRecord } from '../src/x402/paid-check.js';
-import { InMemoryIdempotencyStore } from '../src/x402/store.js';
+import { SqliteIdempotencyStore } from '../src/x402/sqlite-store.js';
+import { InMemoryIdempotencyStore, type IdempotencyStore } from '../src/x402/store.js';
 
 // Everything below is a test fake. No network, no funds. IDs marked FAKE/EXAMPLE are not real.
 const FAKE_SELLER = '0.0.1234';
@@ -76,6 +77,13 @@ const body = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+// Every x402 test runs against both stores.
+const STORES: [string, () => IdempotencyStore][] = [
+  ['memory', () => new InMemoryIdempotencyStore()],
+  ['sqlite', () => new SqliteIdempotencyStore(':memory:')],
+];
+let makeStore: () => IdempotencyStore = STORES[0]![1];
+
 let facilitator: FakeFacilitator;
 let paidRecords: PaidCheckRecord[];
 let checkService: CheckService;
@@ -87,7 +95,7 @@ function build(over: { checkService?: CheckService; onPaidCheck?: () => Promise<
     config,
     checkService: over.checkService ?? checkService,
     facilitator,
-    store: new InMemoryIdempotencyStore(),
+    store: makeStore(),
     onPaidCheck:
       over.onPaidCheck ??
       (async (r) => {
@@ -125,7 +133,12 @@ async function payment(fakeTxBytes = 'RkFLRS1zaWduZWQtdHgtMQ=='): Promise<string
   return encodePaymentSignatureHeader(payload);
 }
 
-describe('POST /v1/check (x402)', () => {
+describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) => {
+  beforeEach(() => {
+    makeStore = storeFactory;
+    build();
+  });
+
   it('1. unpaid POST returns 402 with decodable PAYMENT-REQUIRED requirements', async () => {
     const res = await post(body());
     expect(res.status).toBe(402);
@@ -399,7 +412,7 @@ describe('POST /v1/check (x402)', () => {
       config: loadConfig({}),
       checkService,
       facilitator,
-      store: new InMemoryIdempotencyStore(),
+      store: makeStore(),
       logger: silent,
     });
     const req = (q = '') =>
@@ -433,6 +446,13 @@ describe('config', () => {
       priceUsdc: '0.01',
       priceRaw: '10000',
       facilitatorUrl: 'https://x402.org/facilitator',
+      operatorId: undefined,
+      operatorKey: undefined,
+      hcsTopicId: undefined,
+      mirrorNodeUrl: 'https://testnet.mirrornode.hedera.com',
+      teamAccountIds: [],
+      internalEventsSecret: undefined,
+      idempotencyDbPath: './data/idempotency.sqlite',
     });
     // Empty values from a copied .env.example count as unset; bare `testnet` still works.
     expect(
@@ -446,5 +466,39 @@ describe('config', () => {
     expect(() => loadConfig({ X402_PRICE_USDC: '0.0000001' })).toThrow(/X402_PRICE_USDC/);
     expect(() => loadConfig({ SELLER_ACCOUNT_ID: 'alice' })).toThrow(/SELLER_ACCOUNT_ID/);
     expect(() => loadConfig({ HEDERA_NETWORK: 'mainnet' })).toThrow(/USDC_TOKEN_ID/);
+  });
+});
+
+describe('config (step 3 additions)', () => {
+  it('defaults the seller to the operator and knows team accounts', () => {
+    const c = loadConfig({
+      HEDERA_OPERATOR_ID: '0.0.100',
+      TEAM_ACCOUNT_IDS: ' 0.0.200, 0.0.300 ,',
+    });
+    expect(c.sellerAccountId).toBe('0.0.100');
+    expect(c.teamAccountIds).toEqual(['0.0.200', '0.0.300']);
+    for (const id of ['0.0.100', '0.0.200', '0.0.300']) expect(isTeamAccount(c, id)).toBe(true);
+    expect(isTeamAccount(c, '0.0.400')).toBe(false);
+    const s = loadConfig({ HEDERA_OPERATOR_ID: '0.0.100', SELLER_ACCOUNT_ID: '0.0.500' });
+    expect(s.sellerAccountId).toBe('0.0.500');
+    expect(isTeamAccount(s, '0.0.500')).toBe(true);
+    expect(isTeamAccount(s, '0.0.100')).toBe(true);
+  });
+
+  it('validates the new fields without echoing secrets', () => {
+    expect(() => loadConfig({ TEAM_ACCOUNT_IDS: '0.0.1,bob' })).toThrow(/TEAM_ACCOUNT_IDS/);
+    expect(() => loadConfig({ HCS_TOPIC_ID: 'topic' })).toThrow(/HCS_TOPIC_ID/);
+    expect(() => loadConfig({ MIRROR_NODE_URL: 'not a url' })).toThrow(/MIRROR_NODE_URL/);
+    let msg = '';
+    try {
+      loadConfig({ INTERNAL_EVENTS_SECRET: 'short-secret-value' });
+    } catch (err) {
+      msg = (err as Error).message;
+    }
+    expect(msg).toMatch(/INTERNAL_EVENTS_SECRET: must be at least 32/);
+    expect(msg).not.toContain('short-secret-value');
+    expect(loadConfig({ HEDERA_NETWORK: 'mainnet', USDC_TOKEN_ID: '0.0.1' }).mirrorNodeUrl).toBe(
+      'https://mainnet.mirrornode.hedera.com',
+    );
   });
 });

@@ -8,3 +8,12 @@ dist
 coverage
 *.tsbuildinfo
 next-env.d.ts
+
+# SQLite idempotency store (path from IDEMPOTENCY_DB_PATH)
+apps/api/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm

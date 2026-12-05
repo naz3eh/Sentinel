@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { Transaction } from '@hiero-ledger/sdk';
 import {
   CheckReportWithoutHash,
   withReportHash,
@@ -11,8 +12,15 @@ import {
   encodePaymentResponseHeader,
 } from '@x402/core/http';
 import { x402ResourceServer, type FacilitatorClient } from '@x402/core/server';
-import type { PaymentPayload, PaymentRequirements, ResourceInfo } from '@x402/core/types';
+import {
+  SettleError,
+  type PaymentPayload,
+  type PaymentRequirements,
+  type ResourceInfo,
+  type SettleResponse,
+} from '@x402/core/types';
 import { ExactHederaScheme } from '@x402/hedera/exact/server';
+import type { MirrorTransaction } from '@sentinel/shared/mirror';
 import canonicalize from 'canonicalize';
 import type { Config } from '../config.js';
 import { USDC_DECIMALS } from '../config.js';
@@ -78,7 +86,7 @@ export class X402Gateway {
   private requirementsPromise: Promise<PaymentRequirements[]> | undefined;
 
   constructor(
-    private readonly config: Config,
+    readonly config: Config,
     facilitator: FacilitatorClient,
   ) {
     this.server = new x402ResourceServer(facilitator).register(
@@ -123,12 +131,28 @@ export class X402Gateway {
   }
 }
 
+/** Looks up a transaction on the mirror node. `getTransaction` from @sentinel/shared/mirror. */
+export interface MirrorLookup {
+  getTransaction(txId: string): Promise<MirrorTransaction>;
+}
+
+/** How long a `reserved` entry may sit before a retry treats it as abandoned (process died). */
+export const STALE_RESERVATION_MS = 120_000;
+export const SETTLE_POLL_ATTEMPTS = 5;
+export const SETTLE_POLL_DELAY_MS = 2_000;
+
 export interface PaidCheckDeps {
   checkService: CheckService;
   gateway: X402Gateway;
   store: IdempotencyStore;
   onPaidCheck?: OnPaidCheck;
   logger?: Logger;
+  /** Used to recover payments whose settle call threw. Without it, those are left uncertain. */
+  mirror?: MirrorLookup;
+  /** Delay between mirror polls. Tests inject an instant one. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Clock in epoch ms, for stale reservations. */
+  now?: () => number;
 }
 
 export interface PaidCheckInput {
@@ -182,14 +206,59 @@ function decodePayment(header: string): PaymentPayload | undefined {
   }
 }
 
-/** POST /v1/check in paid mode. See prompts/02-x402-endpoint.md for the full behaviour. */
+const PLAIN_TX_ID = /^0\.0\.[0-9]+@[0-9]+\.[0-9]+$/;
+
+/**
+ * The buyer's payment transaction ID (`0.0.X@s.n`), read from the signed bytes in
+ * `payload.payload.transaction`. The facilitator submits exactly these bytes, so this is the ID
+ * the mirror will show. Undefined if the bytes do not parse.
+ */
+export function payTxIdFromPayload(payload: PaymentPayload): string | undefined {
+  const tx = payload.payload.transaction;
+  if (typeof tx !== 'string' || tx.length === 0) return undefined;
+  try {
+    const id = Transaction.fromBytes(Buffer.from(tx, 'base64')).transactionId?.toString();
+    return id && PLAIN_TX_ID.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface ExpectedTransfer {
+  asset: string;
+  payTo: string;
+  amount: string;
+}
+
+type MirrorOutcome =
+  { kind: 'settled'; payer: string } | { kind: 'failed'; reason: string } | { kind: 'unknown' };
+
+/** SUCCESS alone is not enough: the transfer must credit payTo with exactly the price. */
+export function classifyPayment(tx: MirrorTransaction, expected: ExpectedTransfer): MirrorOutcome {
+  if (!tx.found) return { kind: 'unknown' };
+  if (tx.result !== 'SUCCESS') return { kind: 'failed', reason: tx.result || 'payment_failed' };
+  const ofAsset = tx.tokenTransfers.filter((t) => t.tokenId === expected.asset);
+  const credited = ofAsset.some(
+    (t) => t.account === expected.payTo && t.amount === expected.amount,
+  );
+  if (!credited) return { kind: 'failed', reason: 'payment_transfer_mismatch' };
+  const debit = ofAsset.find(
+    (t) => t.account !== expected.payTo && t.amount === `-${expected.amount}`,
+  );
+  return { kind: 'settled', payer: debit?.account ?? '' };
+}
+
+/** POST /v1/check in paid mode. See prompts/02 and prompts/03 for the full behaviour. */
 export async function handlePaidCheck(
   deps: PaidCheckDeps,
   input: PaidCheckInput,
 ): Promise<HttpResult> {
-  const { checkService, gateway, store, onPaidCheck } = deps;
+  const { checkService, gateway, store, onPaidCheck, mirror } = deps;
   const logger = deps.logger ?? console;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = deps.now ?? Date.now;
   const { request, paymentHeader, resource } = input;
+  const config = gateway.config;
 
   const requirementsOr503 = async (): Promise<PaymentRequirements[] | HttpResult> => {
     try {
@@ -202,6 +271,68 @@ export async function handlePaidCheck(
       });
     }
   };
+
+  /** One mirror lookup. Errors (timeouts, 5xx) count as "not known yet". */
+  const lookup = async (txId: string): Promise<MirrorTransaction> => {
+    if (!mirror) return { found: false };
+    try {
+      return await mirror.getTransaction(txId);
+    } catch (err) {
+      logger.error('mirror lookup failed', err);
+      return { found: false };
+    }
+  };
+
+  /** Complete the entry, publish, and return the 200. Shared by normal and recovered settles. */
+  const finishPaid = async (
+    key: string,
+    bodyHash: string,
+    report: CheckReport,
+    settlement: Omit<PaidCheckRecord, 'requestId' | 'report'>,
+    settle: SettleResponse,
+  ): Promise<HttpResult> => {
+    const response = json(
+      200,
+      { report, settlement },
+      { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(settle) },
+    );
+    try {
+      await store.complete(key, bodyHash, response);
+    } catch (err) {
+      logger.error('idempotency store complete failed after settlement', err);
+    }
+    if (onPaidCheck) {
+      try {
+        await onPaidCheck({ requestId: report.requestId, report, ...settlement });
+      } catch (err) {
+        // The buyer paid, so they still get the report.
+        logger.error('onPaidCheck failed', err);
+      }
+    }
+    return response;
+  };
+
+  const settledViaMirror = (
+    payTxId: string,
+    payer: string,
+    expected: ExpectedTransfer,
+    network: string,
+  ) => ({
+    settlement: {
+      settlementId: payTxId,
+      txId: payTxId,
+      payer,
+      network,
+      amount: expected.amount,
+      asset: expected.asset,
+    },
+    settle: {
+      success: true,
+      transaction: payTxId,
+      network: network as SettleResponse['network'],
+      payer,
+    } satisfies SettleResponse,
+  });
 
   // 3. No payment: quote the price.
   if (!paymentHeader) {
@@ -222,6 +353,7 @@ export async function handlePaidCheck(
   // 4.2-4.4 Idempotency.
   const key = paymentKey(payload);
   const bodyHash = canonicalHash(request);
+  const payTxId = payTxIdFromPayload(payload);
   const existing = await store.get(key);
   if (existing?.state === 'completed') {
     if (existing.bodyHash !== bodyHash) {
@@ -230,12 +362,66 @@ export async function handlePaidCheck(
     const r = existing.response;
     return { ...r, headers: { ...r.headers, 'X-Sentinel-Replay': 'true' } };
   }
-  if (existing?.state === 'reserved' || !(await store.reserve(key, bodyHash))) {
+  if (existing) {
+    const stale =
+      existing.state === 'reserved' && now() - existing.updatedAt > STALE_RESERVATION_MS;
+    if (existing.state === 'reserved' && !stale) {
+      return json(409, { error: 'PAYMENT_IN_PROGRESS' });
+    }
+    if (existing.bodyHash !== bodyHash) return json(409, { error: 'PAYMENT_REUSED' });
+
+    // Uncertain, or reserved by a process that died: ask the mirror what happened.
+    if (!(await store.claim(key, existing))) return json(409, { error: 'PAYMENT_IN_PROGRESS' });
+    const storedReport = existing.state === 'uncertain' ? existing.report : undefined;
+    if (!existing.payTxId) {
+      // Nothing to look up. Re-running is safe: the network rejects a second submission of the
+      // same signed transaction, so the buyer cannot be charged twice.
+      await store.release(key);
+    } else {
+      const expected: ExpectedTransfer = {
+        asset: config.usdcTokenId,
+        payTo: config.sellerAccountId ?? '',
+        amount: config.priceRaw,
+      };
+      const outcome = classifyPayment(await lookup(existing.payTxId), expected);
+      if (outcome.kind === 'unknown') {
+        await store.markUncertain(key, storedReport);
+        return json(409, {
+          error: 'PAYMENT_PENDING',
+          message:
+            'The network has not confirmed this payment yet. Retry the same request with the same payment shortly.',
+        });
+      }
+      if (outcome.kind === 'failed') {
+        logger.error(`recovered payment ${existing.payTxId} did not settle: ${outcome.reason}`);
+        await store.release(key);
+      } else {
+        let report = storedReport;
+        if (!report) {
+          try {
+            report = await runCheck(checkService, request, 'paid');
+          } catch (err) {
+            logger.error('check failed while recovering a settled payment', err);
+            await store.markUncertain(key);
+            return json(502, {
+              error: 'CHECK_FAILED',
+              message:
+                'Your payment settled but the check could not be completed. Retry the same request with the same payment.',
+            });
+          }
+        }
+        const s = settledViaMirror(existing.payTxId, outcome.payer, expected, config.network);
+        return finishPaid(key, bodyHash, report, s.settlement, s.settle);
+      }
+    }
+    // Released: fall through and handle it as a fresh request.
+  }
+  if (!(await store.reserve(key, bodyHash, payTxId))) {
     return json(409, { error: 'PAYMENT_IN_PROGRESS' });
   }
 
   // 4.5 We hold the reservation. Every failure before settlement releases it.
-  let settled = false;
+  let keepEntry = false;
   try {
     const reqs = await requirementsOr503();
     if (!Array.isArray(reqs)) {
@@ -272,44 +458,74 @@ export async function handlePaidCheck(
       });
     }
 
-    const settle = await gateway.server.settlePayment(payload, matched);
+    let settle: SettleResponse;
+    try {
+      settle = await gateway.server.settlePayment(payload, matched);
+    } catch (err) {
+      if (err instanceof SettleError) {
+        // The facilitator answered with a definite failure: same as success: false.
+        settle = {
+          success: false,
+          errorReason: err.errorReason ?? err.message,
+          transaction: err.transaction,
+          network: err.network,
+        };
+      } else {
+        // Transport error or timeout: the payment may or may not have landed.
+        logger.error('settle threw; asking the mirror node', err);
+        keepEntry = true;
+        const expected: ExpectedTransfer = {
+          asset: matched.asset,
+          payTo: matched.payTo,
+          amount: matched.amount,
+        };
+        let outcome: MirrorOutcome = { kind: 'unknown' };
+        if (payTxId && mirror) {
+          for (let i = 0; i < SETTLE_POLL_ATTEMPTS; i++) {
+            if (i > 0) await sleep(SETTLE_POLL_DELAY_MS);
+            outcome = classifyPayment(await lookup(payTxId), expected);
+            if (outcome.kind !== 'unknown') break;
+          }
+        }
+        if (outcome.kind === 'settled') {
+          const s = settledViaMirror(payTxId!, outcome.payer, expected, matched.network);
+          return finishPaid(key, bodyHash, report, s.settlement, s.settle);
+        }
+        if (outcome.kind === 'failed') {
+          await store.release(key);
+          return gateway.paymentRequired(reqs, resource, outcome.reason);
+        }
+        await store.markUncertain(key, report);
+        return json(502, {
+          error: 'PAYMENT_STATUS_UNKNOWN',
+          message:
+            'We could not confirm whether your payment settled. Retrying the same request with the same payment is safe: you will not be charged twice.',
+        });
+      }
+    }
     if (!settle.success) {
       await store.release(key);
       return gateway.paymentRequired(reqs, resource, settle.errorReason ?? 'Settlement failed');
     }
-    settled = true;
+    keepEntry = true;
 
-    const settlement = {
-      settlementId: settle.transaction,
-      txId: settle.transaction,
-      payer: settle.payer ?? verify.payer ?? '',
-      network: settle.network,
-      amount: settle.amount ?? matched.amount,
-      asset: matched.asset,
-    };
-    const response = json(
-      200,
-      { report, settlement },
-      { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(settle) },
+    return finishPaid(
+      key,
+      bodyHash,
+      report,
+      {
+        settlementId: settle.transaction,
+        txId: settle.transaction,
+        payer: settle.payer ?? verify.payer ?? '',
+        network: settle.network,
+        amount: settle.amount ?? matched.amount,
+        asset: matched.asset,
+      },
+      settle,
     );
-
-    try {
-      await store.complete(key, bodyHash, response);
-    } catch (err) {
-      logger.error('idempotency store complete failed after settlement', err);
-    }
-    if (onPaidCheck) {
-      try {
-        await onPaidCheck({ requestId: report.requestId, report, ...settlement });
-      } catch (err) {
-        // The buyer paid, so they still get the report.
-        logger.error('onPaidCheck failed', err);
-      }
-    }
-    return response;
   } catch (err) {
     logger.error('paid check: facilitator or internal error', err);
-    if (!settled) await store.release(key);
+    if (!keepEntry) await store.release(key);
     return json(502, {
       error: 'PAYMENT_PROCESSING_FAILED',
       message: 'The payment could not be processed. Try again with a fresh payment.',
