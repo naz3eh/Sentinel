@@ -1,0 +1,151 @@
+import { HederaEntityId, Network } from '@sentinel/shared';
+import { z } from 'zod';
+
+export const USDC_DECIMALS = 6;
+export const DEFAULT_TESTNET_USDC = '0.0.429274';
+export const DEFAULT_FACILITATOR_URL = 'https://x402.org/facilitator';
+export const DEFAULT_TESTNET_MIRROR_URL = 'https://testnet.mirrornode.hedera.com';
+export const DEFAULT_MAINNET_MIRROR_URL = 'https://mainnet.mirrornode.hedera.com';
+export const DEFAULT_IDEMPOTENCY_DB_PATH = './data/idempotency.sqlite';
+export const MIN_INTERNAL_SECRET_LENGTH = 32;
+
+export type HederaNetwork = z.infer<typeof Network>;
+
+export interface Config {
+  /** CAIP-2 network, e.g. `hedera:testnet`. */
+  network: HederaNetwork;
+  /** Hedera account that receives x402 payments. Paid mode is off without it. */
+  sellerAccountId: string | undefined;
+  usdcTokenId: string;
+  /** Price per check as a decimal USDC string, e.g. `0.01`. */
+  priceUsdc: string;
+  /** The same price in raw USDC units (6 decimals), e.g. `10000`. */
+  priceRaw: string;
+  facilitatorUrl: string;
+  /** Hedera operator (fee payer and HCS submit key holder). HCS publishing is off without it. */
+  operatorId: string | undefined;
+  /**
+   * Operator private key as given in env (hex or DER). Never log this; config objects must not be
+   * printed whole.
+   */
+  operatorKey: string | undefined;
+  /** HCS audit-log topic. HCS publishing is off without it. */
+  hcsTopicId: string | undefined;
+  mirrorNodeUrl: string;
+  /** Extra team accounts besides the operator and seller. */
+  teamAccountIds: string[];
+  /** Bearer secret for POST /internal/events. The route is 503 without it. */
+  internalEventsSecret: string | undefined;
+  idempotencyDbPath: string;
+}
+
+/**
+ * Convert a decimal token amount to raw units with string math only (no floats).
+ * `toRawUnits('0.01', 6) === '10000'`. Throws on more than `decimals` places, zero or junk.
+ */
+export function toRawUnits(decimal: string, decimals: number): string {
+  const m = /^([0-9]+)(?:\.([0-9]+))?$/.exec(decimal);
+  if (!m) throw new Error(`"${decimal}" is not a plain decimal number`);
+  const whole = m[1] ?? '';
+  const frac = m[2] ?? '';
+  if (frac.length > decimals) {
+    throw new Error(`"${decimal}" has more than ${decimals} decimal places`);
+  }
+  const raw = (whole + frac.padEnd(decimals, '0')).replace(/^0+/, '');
+  if (raw === '') throw new Error(`"${decimal}" must be greater than zero`);
+  return raw;
+}
+
+// Empty strings (as in a copied .env.example) count as unset.
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
+
+const EnvSchema = z.object({
+  // Accept the CAIP-2 form and the bare `testnet` / `mainnet` that .env.example used before.
+  HEDERA_NETWORK: optional(
+    z
+      .string()
+      .transform((v) => (v.includes(':') ? v : `hedera:${v}`))
+      .pipe(Network),
+  ).transform((v) => v ?? 'hedera:testnet'),
+  SELLER_ACCOUNT_ID: optional(HederaEntityId),
+  USDC_TOKEN_ID: optional(HederaEntityId),
+  X402_PRICE_USDC: optional(z.string()).transform((v) => v ?? '0.01'),
+  X402_FACILITATOR_URL: optional(z.string().url()).transform((v) => v ?? DEFAULT_FACILITATOR_URL),
+  HEDERA_OPERATOR_ID: optional(HederaEntityId),
+  // Only presence is checked here; the key is parsed in hedera/client.ts. A custom message keeps
+  // zod from echoing the value.
+  HEDERA_OPERATOR_KEY: optional(z.string({ invalid_type_error: 'must be a string' })),
+  HCS_TOPIC_ID: optional(HederaEntityId),
+  MIRROR_NODE_URL: optional(z.string().url()),
+  TEAM_ACCOUNT_IDS: optional(z.string()).transform((v, ctx) => {
+    const ids = (v ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    for (const id of ids) {
+      if (!HederaEntityId.safeParse(id).success) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `"${id}" is not an entity ID 0.0.N` });
+      }
+    }
+    return ids;
+  }),
+  INTERNAL_EVENTS_SECRET: optional(
+    z.string().refine((v) => v.length >= MIN_INTERNAL_SECRET_LENGTH, {
+      message: `must be at least ${MIN_INTERNAL_SECRET_LENGTH} characters`,
+    }),
+  ),
+  IDEMPOTENCY_DB_PATH: optional(z.string()).transform((v) => v ?? DEFAULT_IDEMPOTENCY_DB_PATH),
+});
+
+/** Read and validate config from an env-like record. Throws with a readable message. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid API config: ${msg}`);
+  }
+  const e = parsed.data;
+  let priceRaw: string;
+  try {
+    priceRaw = toRawUnits(e.X402_PRICE_USDC, USDC_DECIMALS);
+  } catch (err) {
+    throw new Error(`Invalid API config: X402_PRICE_USDC: ${(err as Error).message}`);
+  }
+  // The default USDC is the testnet token, so mainnet must name its USDC explicitly.
+  const usdcTokenId =
+    e.USDC_TOKEN_ID ?? (e.HEDERA_NETWORK === 'hedera:testnet' ? DEFAULT_TESTNET_USDC : undefined);
+  if (!usdcTokenId) {
+    throw new Error(`Invalid API config: USDC_TOKEN_ID is required on ${e.HEDERA_NETWORK}`);
+  }
+  return {
+    network: e.HEDERA_NETWORK,
+    // The seller defaults to the operator, so one funded account is enough for a demo.
+    sellerAccountId: e.SELLER_ACCOUNT_ID ?? e.HEDERA_OPERATOR_ID,
+    usdcTokenId,
+    priceUsdc: e.X402_PRICE_USDC,
+    priceRaw,
+    facilitatorUrl: e.X402_FACILITATOR_URL,
+    operatorId: e.HEDERA_OPERATOR_ID,
+    operatorKey: e.HEDERA_OPERATOR_KEY,
+    hcsTopicId: e.HCS_TOPIC_ID,
+    mirrorNodeUrl:
+      e.MIRROR_NODE_URL ??
+      (e.HEDERA_NETWORK === 'hedera:mainnet'
+        ? DEFAULT_MAINNET_MIRROR_URL
+        : DEFAULT_TESTNET_MIRROR_URL),
+    teamAccountIds: e.TEAM_ACCOUNT_IDS,
+    internalEventsSecret: e.INTERNAL_EVENTS_SECRET,
+    idempotencyDbPath: e.IDEMPOTENCY_DB_PATH,
+  };
+}
+
+/** True for the operator, the seller and anything in TEAM_ACCOUNT_IDS. */
+export function isTeamAccount(
+  config: Pick<Config, 'operatorId' | 'sellerAccountId' | 'teamAccountIds'>,
+  id: string,
+): boolean {
+  return (
+    id === config.operatorId || id === config.sellerAccountId || config.teamAccountIds.includes(id)
+  );
+}

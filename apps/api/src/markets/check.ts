@@ -30,7 +30,7 @@ const contracts = {
   },
 } as const;
 
-function tokenAddress(id: string): Address {
+export function tokenAddress(id: string): Address {
   // Every configured token and numbered deployment here has shard and realm zero.
   return ('0x' + BigInt(id.slice(4)).toString(16).padStart(40, '0')) as Address;
 }
@@ -95,13 +95,17 @@ async function readSnapshot(
         '.',
     );
   }
-  const [reserves, token0, token1] = await Promise.all([
+  const [reserves, token0, token1, whbarDecimals, usdcDecimals] = await Promise.all([
     client.readContract({ address: pool, abi, functionName: 'getReserves', blockNumber }),
     client.readContract({ address: pool, abi, functionName: 'token0', blockNumber }),
     client.readContract({ address: pool, abi, functionName: 'token1', blockNumber }),
+    client.readContract({ address: whbar, abi, functionName: 'decimals', blockNumber }),
+    client.readContract({ address: usdc, abi, functionName: 'decimals', blockNumber }),
   ]);
   if (
     ![token0.toLowerCase(), token1.toLowerCase()].every((t) => path.some((p) => p === t)) ||
+    whbarDecimals !== 8 ||
+    usdcDecimals !== 6 ||
     token0 === token1
   ) {
     throw new MarketUnavailable('QUOTE_FAILED', 'Unexpected assets in the reported pool.');

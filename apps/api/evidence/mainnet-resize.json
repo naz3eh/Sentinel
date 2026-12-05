@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "sentinel.check-report/0.1.0",
+  "requestId": "replay-103120202",
+  "network": "hedera:mainnet",
+  "mode": "sample",
+  "direction": "HBAR_TO_USDC",
+  "tokenIn": {
+    "id": "0.0.0",
+    "decimals": 8
+  },
+  "tokenOut": {
+    "id": "0.0.456858",
+    "decimals": 6
+  },
+  "amountIn": "10000000000000",
+  "limits": {
+    "maxPriceImpactBps": 100,
+    "maxSlippageBps": 50,
+    "maxOracleDeviationBps": 150,
+    "maxSourceAgeSeconds": 86400
+  },
+  "quotes": [
+    {
+      "amountIn": "100000000",
+      "amountOut": "48194",
+      "priceImpactBps": 0,
+      "source": "saucerswap-v1",
+      "poolId": "0xdB34c1Ef944883f0e5A2fC18B6C1978B088bD31d",
+      "stateRef": "103120202:0x8afcefb4fcc2f7fac3b37bf28853e8b5b838845445aed7b2ea279ed303e7cd81",
+      "quotedAt": "2026-12-04T14:09:39.000Z"
+    },
+    {
+      "amountIn": "100000000000",
+      "amountOut": "48181943",
+      "priceImpactBps": 3,
+      "source": "saucerswap-v1",
+      "poolId": "0xdB34c1Ef944883f0e5A2fC18B6C1978B088bD31d",
+      "stateRef": "103120202:0x8afcefb4fcc2f7fac3b37bf28853e8b5b838845445aed7b2ea279ed303e7cd81",
+      "quotedAt": "2026-12-04T14:09:39.000Z"
+    },
+    {
+      "amountIn": "1000000000000",
+      "amountOut": "480727755",
+      "priceImpactBps": 26,
+      "source": "saucerswap-v1",
+      "poolId": "0xdB34c1Ef944883f0e5A2fC18B6C1978B088bD31d",
+      "stateRef": "103120202:0x8afcefb4fcc2f7fac3b37bf28853e8b5b838845445aed7b2ea279ed303e7cd81",
+      "quotedAt": "2026-12-04T14:09:39.000Z"
+    },
+    {
+      "amountIn": "5000000000000",
+      "amountOut": "2379675589",
+      "priceImpactBps": 125,
+      "source": "saucerswap-v1",
+      "poolId": "0xdB34c1Ef944883f0e5A2fC18B6C1978B088bD31d",
+      "stateRef": "103120202:0x8afcefb4fcc2f7fac3b37bf28853e8b5b838845445aed7b2ea279ed303e7cd81",
+      "quotedAt": "2026-12-04T14:09:39.000Z"
+    },
+    {
+      "amountIn": "10000000000000",
+      "amountOut": "4700770491",
+      "priceImpactBps": 247,
+      "source": "saucerswap-v1",
+      "poolId": "0xdB34c1Ef944883f0e5A2fC18B6C1978B088bD31d",
+      "stateRef": "103120202:0x8afcefb4fcc2f7fac3b37bf28853e8b5b838845445aed7b2ea279ed303e7cd81",
+      "quotedAt": "2026-12-04T14:09:39.000Z"
+    }
+  ],
+  "expectedOutput": "4700770491",
+  "minOutput": "4677266638",
+  "priceImpactBps": 247,
+  "oracle": {
+    "feeds": [
+      {
+        "pair": "HBAR/USD",
+        "source": "chainlink",
+        "feedAddress": "0xaf685fb45c12b92b5054ccb9313e135525f9b5d5",
+        "price": "0.048369",
+        "updatedAt": "2026-12-04T14:05:35.000Z",
+        "ageSeconds": 244,
+        "expectedCadenceSeconds": 86400,
+        "stale": false
+      },
+      {
+        "pair": "USDC/USD",
+        "source": "chainlink",
+        "feedAddress": "0x2b358642c7c37b6e400911e4fe41770424a7349f",
+        "price": "0.99976554",
+        "updatedAt": "2026-12-03T16:17:18.000Z",
+        "ageSeconds": 78741,
+        "expectedCadenceSeconds": 86400,
+        "stale": false
+      }
+    ]
+  },
+  "poolPrice": "0.048194",
+  "oracleDeviationBps": 39,
+  "largestPassingSize": "1000000000000",
+  "verdict": "resize",
+  "reasonCode": "PRICE_IMPACT_EXCEEDED",
+  "reason": "Requested price impact is 247 bps against a 100 bps ceiling.",
+  "generatedAt": "2026-12-04T14:09:39.000Z",
+  "expiresAt": "2026-12-04T14:10:39.000Z",
+  "policyVersion": "v1-direct-1",
+  "reportHash": "sha256:574c33c800f06892c663931cec39e9bc9d445931a8fd1b411cc58806cf83f625"
+}

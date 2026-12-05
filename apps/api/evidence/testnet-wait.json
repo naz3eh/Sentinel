@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "sentinel.check-report/0.1.0",
+  "requestId": "testnet-refusal-43967341",
+  "network": "hedera:testnet",
+  "mode": "sample",
+  "direction": "HBAR_TO_USDC",
+  "tokenIn": {
+    "id": "0.0.0",
+    "decimals": 8
+  },
+  "tokenOut": {
+    "id": "0.0.429274",
+    "decimals": 6
+  },
+  "amountIn": "100000000",
+  "limits": {
+    "maxPriceImpactBps": 100,
+    "maxSlippageBps": 50,
+    "maxOracleDeviationBps": 150,
+    "maxSourceAgeSeconds": 86400
+  },
+  "quotes": [
+    {
+      "amountIn": "100000000",
+      "amountOut": "41722",
+      "priceImpactBps": 0,
+      "source": "saucerswap-v1",
+      "poolId": "0xF25a66c45C9bc839127eF51Fb157180aFCCde45f",
+      "stateRef": "43967341:0x0d0fc3b711ec239dbd3166addabb48d35cef88abda85a4d7a23c204f02100808",
+      "quotedAt": "2026-12-05T15:20:51.000Z"
+    }
+  ],
+  "expectedOutput": "41722",
+  "minOutput": "41513",
+  "priceImpactBps": 0,
+  "oracle": {
+    "feeds": [
+      {
+        "pair": "HBAR/USD",
+        "source": "chainlink",
+        "feedAddress": "0x59bc155eb6c6c415fe43255af66ecf0523c92b4a",
+        "price": "0.04484352",
+        "updatedAt": "2026-12-05T15:16:57.000Z",
+        "ageSeconds": 234,
+        "expectedCadenceSeconds": 86400,
+        "stale": false
+      },
+      {
+        "pair": "USDC/USD",
+        "source": "chainlink",
+        "feedAddress": "0xb632a7e7e02d76c0ce99d9c62c7a2d1b5f92b6b5",
+        "price": "0.9997326",
+        "updatedAt": "2026-12-04T18:36:48.000Z",
+        "ageSeconds": 74643,
+        "expectedCadenceSeconds": 86400,
+        "stale": false
+      }
+    ]
+  },
+  "poolPrice": "0.041722",
+  "oracleDeviationBps": 699,
+  "largestPassingSize": null,
+  "verdict": "wait",
+  "reasonCode": "ORACLE_DEVIATION",
+  "reason": "The pool baseline differs from the independent oracle ratio by 699 bps.",
+  "generatedAt": "2026-12-05T15:20:51.000Z",
+  "expiresAt": "2026-12-05T15:21:51.000Z",
+  "policyVersion": "v1-direct-1",
+  "reportHash": "sha256:9588055a10f7bf853b98ef65edec461c01d5ad9baf5c09dbda03fe8fce9ea83c"
+}

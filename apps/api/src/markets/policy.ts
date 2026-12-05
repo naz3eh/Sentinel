@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { formatUnits, type Address } from 'viem';
-import { type MarketCheckRequest } from '@sentinel/shared';
-
-const canonicalize: (value: object) => string = createRequire(import.meta.url)('canonicalize');
+import {
+  CHECK_REPORT_SCHEMA_VERSION,
+  withReportHash,
+  type CheckReportWithoutHash,
+  type ReasonCode,
+  type MarketCheckRequest,
+} from '@sentinel/shared';
 
 export class MarketUnavailable extends Error {
   constructor(
@@ -137,7 +139,7 @@ export function evaluateMarket(
   const requested = quotes[quotes.length - 1]!;
   let largest = eligible.at(-1)?.amountIn ?? null;
   let verdict: 'wait' | 'resize' | 'accept' = 'wait';
-  let reasonCode: string;
+  let reasonCode: ReasonCode;
   let reason: string;
   const maxPoolAge = Math.min(60, limits.maxSourceAgeSeconds);
   if (now < snapshot.timestamp || now - snapshot.timestamp >= maxPoolAge) {
@@ -172,6 +174,10 @@ export function evaluateMarket(
           ' bps ceiling.'
         : 'The requested size exceeds the reserve limit or produces no usable minimum output.';
   }
+  if (verdict === 'wait' && reasonCode === 'INSUFFICIENT_LIQUIDITY') {
+    reasonCode = 'QUOTE_FAILED';
+    reason = 'No tested size meets the reserve and minimum output requirements.';
+  }
   const expiry = Math.min(
     now + 60,
     snapshot.timestamp + maxPoolAge,
@@ -179,8 +185,8 @@ export function evaluateMarket(
       (f) => f.updatedAt + Math.min(f.cadence, limits.maxSourceAgeSeconds),
     ),
   );
-  const report = {
-    schemaVersion: 'sentinel.check-report/0.1.0-draft',
+  const report: CheckReportWithoutHash = {
+    schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
     requestId: request.requestId,
     network: request.network,
     mode,
@@ -204,6 +210,5 @@ export function evaluateMarket(
     expiresAt: iso(expiry),
     policyVersion: 'v1-direct-1',
   };
-  const reportHash = 'sha256:' + createHash('sha256').update(canonicalize(report)).digest('hex');
-  return { ...report, reportHash };
+  return withReportHash(report);
 }

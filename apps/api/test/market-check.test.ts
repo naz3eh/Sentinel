@@ -57,7 +57,7 @@ describe('the paid endpoint’s market-check provider', () => {
       largestPassingSize: '1000000000000',
       priceImpactBps: 247,
       oracleDeviationBps: 39,
-      reportHash: 'sha256:b2ac1e04100283369e1707360702f462b70bfe1980b5143a285e50f2bb674c93',
+      reportHash: 'sha256:574c33c800f06892c663931cec39e9bc9d445931a8fd1b411cc58806cf83f625',
     });
   });
   it('refuses a stale feed for every size and caps caller-supplied tolerances', () => {

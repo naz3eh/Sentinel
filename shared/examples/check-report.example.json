@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "sentinel.check-report/0.1.0-draft",
+  "schemaVersion": "sentinel.check-report/0.1.0",
   "requestId": "example-resize-0001",
   "network": "hedera:testnet",
   "mode": "sample",
@@ -68,5 +68,5 @@
   "generatedAt": "2026-12-05T14:00:01Z",
   "expiresAt": "2026-12-05T14:01:01Z",
   "policyVersion": "p0.1",
-  "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf"
+  "reportHash": "sha256:b7bc3c0d5a496452c4b71c26ed09c4e047d2664317c1c7f86a7d3ae12b8455e5"
 }

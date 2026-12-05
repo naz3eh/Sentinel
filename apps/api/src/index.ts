@@ -1,8 +1,29 @@
 import { serve } from '@hono/node-server';
-import { app } from './app.js';
+import { buildAppFromEnv } from './app.js';
 
 const port = Number(process.env.PORT ?? 8787);
+const { app, config, publisher } = buildAppFromEnv();
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`sentinel-api listening on http://localhost:${info.port}`);
+  if (config.sellerAccountId) {
+    console.log(
+      `paid mode: ${config.priceUsdc} USDC (${config.usdcTokenId}) to ${config.sellerAccountId} on ${config.network} via ${config.facilitatorUrl}`,
+    );
+  } else {
+    console.log(
+      'paid mode OFF: neither SELLER_ACCOUNT_ID nor HEDERA_OPERATOR_ID is set (sample mode still works)',
+    );
+  }
+  console.log(
+    publisher.enabled
+      ? `HCS audit log: topic ${config.hcsTopicId}`
+      : `HCS audit log OFF: ${'reason' in publisher ? String(publisher.reason) : 'not configured'}`,
+  );
+  console.log(`idempotency store: ${config.idempotencyDbPath}`);
+  console.log(
+    config.internalEventsSecret
+      ? 'POST /internal/events: enabled'
+      : 'POST /internal/events: OFF (INTERNAL_EVENTS_SECRET is not set)',
+  );
 });
