@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "sentinel.check-report/0.1.0-draft",
+  "requestId": "example-resize-0001",
+  "network": "hedera:testnet",
+  "mode": "sample",
+  "direction": "HBAR_TO_USDC",
+  "tokenIn": {
+    "id": "0.0.0",
+    "decimals": 8
+  },
+  "tokenOut": {
+    "id": "0.0.429274",
+    "decimals": 6
+  },
+  "amountIn": "500000000000",
+  "limits": {
+    "maxPriceImpactBps": 100,
+    "maxSlippageBps": 50,
+    "maxOracleDeviationBps": 150,
+    "maxSourceAgeSeconds": 3600
+  },
+  "quotes": [
+    {
+      "amountIn": "10000000000",
+      "amountOut": "1795000",
+      "priceImpactBps": 12,
+      "source": "saucerswap-v1",
+      "quotedAt": "2026-12-05T14:00:00Z"
+    },
+    {
+      "amountIn": "100000000000",
+      "amountOut": "17700000",
+      "priceImpactBps": 88,
+      "source": "saucerswap-v1",
+      "quotedAt": "2026-12-05T14:00:00Z"
+    },
+    {
+      "amountIn": "500000000000",
+      "amountOut": "82000000",
+      "priceImpactBps": 410,
+      "source": "saucerswap-v1",
+      "quotedAt": "2026-12-05T14:00:00Z"
+    }
+  ],
+  "expectedOutput": "82000000",
+  "minOutput": "81590000",
+  "priceImpactBps": 410,
+  "oracle": {
+    "feeds": [
+      {
+        "pair": "HBAR/USD",
+        "price": "0.1801",
+        "source": "chainlink",
+        "feedAddress": "0x0000000000000000000000000000000000000000",
+        "updatedAt": "2026-12-05T13:40:00Z",
+        "ageSeconds": 1200,
+        "expectedCadenceSeconds": 3600,
+        "stale": false
+      }
+    ]
+  },
+  "poolPrice": "0.1795",
+  "oracleDeviationBps": 33,
+  "largestPassingSize": "100000000000",
+  "verdict": "resize",
+  "reasonCode": "PRICE_IMPACT_EXCEEDED",
+  "reason": "EXAMPLE: 5,000 HBAR moves the price 4.10%, above your 1.00% limit. 1,000 HBAR passes.",
+  "generatedAt": "2026-12-05T14:00:01Z",
+  "expiresAt": "2026-12-05T14:01:01Z",
+  "policyVersion": "p0.1",
+  "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf"
+}

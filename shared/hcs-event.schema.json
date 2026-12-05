@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel.local/schemas/hcs-event/0.1.0-draft.json",
+  "title": "Sentinel HCS Event (DRAFT 0.1.0 — not yet agreed with Viraz)",
+  "description": "One message on the Sentinel HCS topic. Must serialize to <= 1024 bytes so it fits a single HCS chunk. Events about the same check share requestId. Amounts are integer strings in the asset's smallest unit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "type", "requestId", "network", "time", "amount", "counterparty", "policyVersion", "reasonCode", "reportHash"],
+  "properties": {
+    "v": { "const": "0.1.0-draft" },
+    "type": { "enum": ["decision", "service_payment", "input_expense", "swap_result"] },
+    "requestId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "network": { "enum": ["hedera:testnet", "hedera:mainnet"] },
+    "time": { "type": "string", "format": "date-time" },
+    "amount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raw", "asset", "decimals"],
+      "properties": {
+        "raw": { "type": "string", "pattern": "^-?[0-9]{1,30}$" },
+        "asset": { "type": "string", "pattern": "^0\\.0\\.[0-9]+$", "description": "Hedera token ID; 0.0.0 = HBAR." },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 18 }
+      },
+      "description": "decision: amountIn checked. service_payment: price received. input_expense: price paid. swap_result: amountIn spent."
+    },
+    "counterparty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "team"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "description": "Hedera account (0.0.x), EVM address, or service URL host." },
+        "team": { "type": "boolean", "description": "true if controlled by Nazeeh or Viraz. team=true payments are never counted as revenue." }
+      }
+    },
+    "policyVersion": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,32}$" },
+    "reasonCode": { "type": "string", "pattern": "^[A-Z_]{2,40}$", "description": "Same codes as the check report; OK for plain payments." },
+    "reportHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "txId": { "type": "string", "pattern": "^0\\.0\\.[0-9]+@[0-9]+\\.[0-9]+$", "description": "Hedera transaction ID, only when a real one exists." },
+    "verdict": { "enum": ["accept", "resize", "wait"], "description": "decision only." },
+    "action": { "enum": ["none", "swap", "refuse"], "description": "decision only. What the treasury agent did (none for outside buyers)." },
+    "settlementId": { "type": "string", "maxLength": 100, "description": "service_payment / input_expense: x402 settlement ID." },
+    "expectedOut": { "type": "string", "pattern": "^[0-9]{1,30}$", "description": "swap_result only, tokenOut smallest unit." },
+    "receivedOut": { "type": "string", "pattern": "^[0-9]{1,30}$", "description": "swap_result only, read back from the mirror node." },
+    "feeTinybars": { "type": "string", "pattern": "^[0-9]{1,20}$", "description": "Network fee we paid, if any." }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "decision" } } }, "then": { "required": ["verdict", "action"] } },
+    { "if": { "properties": { "type": { "const": "service_payment" } } }, "then": { "required": ["settlementId", "txId"] } },
+    { "if": { "properties": { "type": { "const": "input_expense" } } }, "then": { "required": ["txId"] } },
+    { "if": { "properties": { "type": { "const": "swap_result" } } }, "then": { "required": ["txId", "expectedOut", "receivedOut"] } }
+  ]
+}

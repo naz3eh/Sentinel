@@ -1,0 +1,67 @@
+[
+  {
+    "v": "0.1.0-draft",
+    "type": "decision",
+    "requestId": "example-resize-0001",
+    "network": "hedera:testnet",
+    "time": "2026-12-05T14:00:02Z",
+    "amount": {
+      "raw": "500000000000",
+      "asset": "0.0.0",
+      "decimals": 8
+    },
+    "counterparty": {
+      "id": "0.0.1111",
+      "team": true
+    },
+    "policyVersion": "p0.1",
+    "reasonCode": "PRICE_IMPACT_EXCEEDED",
+    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "verdict": "resize",
+    "action": "refuse"
+  },
+  {
+    "v": "0.1.0-draft",
+    "type": "service_payment",
+    "requestId": "example-resize-0001",
+    "network": "hedera:testnet",
+    "time": "2026-12-05T14:00:01Z",
+    "amount": {
+      "raw": "10000",
+      "asset": "0.0.429274",
+      "decimals": 6
+    },
+    "counterparty": {
+      "id": "0.0.2222",
+      "team": false
+    },
+    "policyVersion": "p0.1",
+    "reasonCode": "OK",
+    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "txId": "0.0.2222@1764943201.000000000",
+    "settlementId": "example-settlement-0001"
+  },
+  {
+    "v": "0.1.0-draft",
+    "type": "swap_result",
+    "requestId": "example-accept-0002",
+    "network": "hedera:testnet",
+    "time": "2026-12-05T14:02:00Z",
+    "amount": {
+      "raw": "100000000000",
+      "asset": "0.0.0",
+      "decimals": 8
+    },
+    "counterparty": {
+      "id": "0.0.3333",
+      "team": false
+    },
+    "policyVersion": "p0.1",
+    "reasonCode": "OK",
+    "reportHash": "sha256:33dbd20cd14856c277cc5a4c267b29ce8f1bbd40e7dca699c04e8ef8f615e7bf",
+    "txId": "0.0.1111@1764943320.000000000",
+    "expectedOut": "17700000",
+    "receivedOut": "17690000",
+    "feeTinybars": "5000000"
+  }
+]
