@@ -12,7 +12,11 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@sentinel/shared": "workspace:*",
-    "hono": "^4.13.23"
+    "@x402/core": "2.33.0",
+    "@x402/hedera": "2.33.0",
+    "canonicalize": "^5.1.0",
+    "hono": "^4.13.23",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22",

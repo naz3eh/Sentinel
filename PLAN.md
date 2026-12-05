@@ -32,6 +32,8 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - **Facilitator.** `https://x402.org/facilitator` supports `hedera:testnet` only — fine, we're testnet.
 - **Sepolia ETH + Sepolia USDC/test DAI** for ENS (step 7). ENSv2 registration fees are paid in a stablecoin (plus an approval tx); ETH is still needed for gas and text records.
 
+- **Settle timeout = uncertain charge.** If the facilitator's `/settle` throws (timeout), we release the key and return 502. But the payment may still have landed, so the buyer could be charged without a report. Fix in step 3 once the mirror-node reader exists: on a settle throw, look up the buyer's transfer to `payTo` on the mirror node, and complete the request if it settled.
+
 ## Shared schema decisions (0.1.0, agreed by Nazeeh Sat 5 Dec)
 1. Native HBAR is `0.0.0` in tokenIn/tokenOut; the pool leg (WHBAR) is identified inside the quote.
 2. Amounts are integer strings in the smallest unit, plus `decimals` per token.
@@ -51,3 +53,5 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - Sat 5 Dec ~7:25 PM: step 1c passed review — re-ran lint, typecheck, test (shared 41/41, api 1/1), web build: all exit 0. Example fixture reportHash matches computed JCS hash. Note: `@sentinel/shared` index pulls in `node:crypto`; web may need a browser-safe entry later.
 - Sat 5 Dec ~7:40 PM: Nazeeh OK'd the schemas with decisions 1–6 → step 1d (`prompts/01d-schema-v0.1.0.md`) delegated. Commit identity set repo-local to Nazeeh <naz3eh noreply>; step 1c commit re-authored (was never pushed).
 - Sat 5 Dec ~7:50 PM: step 1d passed review. Re-ran lint, typecheck, test (shared 58/58, api 1/1) and web build: all exit 0. No `-draft` left. New fixture hash `sha256:b7bc3c0d…55e5`, verified independently with canonicalize + sha256.
+- Sat 5 Dec ~8:05 PM: x402 facts re-verified (hedera-docs MCP + npm + live `/supported`): `@x402/core` + `@x402/hedera` 2.33.0; v2 headers PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE. `hedera:testnet` facilitators are live at x402.org (fee payer 0.0.9185802), Blocky402 (0.0.7162784) and Launa (0.0.9839454), so two are fallbacks. The library's own testnet USDC is 0.0.429274, which matches ours. **Books note:** the settled txId's payer account is the facilitator (fee payer), not the buyer, so the buyer comes from `payer` in verify/settle. Step 2 (`prompts/02-x402-endpoint.md`) delegated. It uses `x402ResourceServer` directly, not `@x402/hono`, because the middleware can't do idempotency or payload binding.
+- Sat 5 Dec ~8:20 PM: step 2 passed review. Re-ran lint, typecheck, test (shared 71/71, api 22/22) and web build: all exit 0. Read `paid-check.ts`. Live smoke test against x402.org: unpaid → 402, sample → 200 (labelled, resize), garbage payment header → 400. Idempotency store is still in memory; the deploy choice (always-on host vs Vercel + Upstash) is waiting on Nazeeh.
