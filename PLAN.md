@@ -8,7 +8,8 @@ Status key: `todo` · `doing` · `blocked` · `done` (done = acceptance checks p
 | # | Step | Target (IST) | Status | Acceptance checks |
 |---|------|--------------|--------|-------------------|
 | 1a | Monorepo scaffold (apps/web, apps/api, packages/shared), strict TS, lint, typecheck | Sat 8 PM | done | install, lint, typecheck, test, web build all exit 0; no .env committed |
-| 1b | Draft shared schemas (DRAFT) | Sat 8 PM | **waiting for Nazeeh's OK** | fixtures validate; symbols/floats rejected; HCS event ≤ 1024 B |
+| 1b | Draft shared schemas (DRAFT, verbatim from brief) | Sat 8 PM | **waiting for Nazeeh's OK** | files match brief Appendix A |
+| 1c | packages/shared zod mirrors + reportHash (JCS) + vitest suite | Sat 8 PM | done | fixtures validate (zod + ajv); symbol ID, decimal amount, swap_result w/o receivedOut, decision w/o verdict rejected; HCS events ≤ 1024 B |
 | 2 | x402 endpoint (`POST /v1/check`) with mocked check | Sat 11 PM | todo | 402 challenge; paid call returns report + settlementId; repeat = same result; reused payment + different payload rejected; `?mode=sample` free and labelled |
 | 3 | HCS publisher + mirror-node reader | Sun 1 AM | todo | one event of each type published on testnet and read back via mirror node, schema-valid |
 | 4 | Swap mock for Viraz's check (stub interface until handover) | Sun 10 AM | todo | contract test: Viraz's output validates against check-report schema |
@@ -35,8 +36,12 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 2. Amounts as integer strings in smallest units + `decimals` per token — OK for Viraz's code?
 3. `reportHash` = sha256 of RFC 8785 canonical JSON without `reportHash`. Who computes it — Viraz's check or my x402 layer? (Proposal: my layer, so it is always consistent.)
 4. `direction` enum `HBAR_TO_USDC | USDC_TO_HBAR` as a label only — fine?
-5. Added beyond the minimum: `mode` (paid/sample), `minOutput`, `poolPrice`, `generatedAt`, `schemaVersion`; on HCS events `verdict`, `action`, `settlementId`, `expectedOut`, `receivedOut`, `feeTinybars`. Keep or trim?
+5. Verdict mapping: `accept` → `OK`; `resize` → `PRICE_IMPACT_EXCEEDED | SLIPPAGE_EXCEEDED | INSUFFICIENT_LIQUIDITY` + `largestPassingSize`; `wait` → everything else. Enforce in schema, or leave as convention?
+6. Schema gap: `txId` pattern has no digit limit, so a schema-valid event can exceed 1024 B (`serializeHcsEvent` still throws). Cap it, e.g. `^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$`?
+7. Added beyond the minimum: `mode` (paid/sample), `minOutput`, `poolPrice`, `generatedAt`, `schemaVersion`; on HCS events `verdict`, `action`, `settlementId`, `expectedOut`, `receivedOut`, `feeTinybars`. Keep or trim?
 
 ## Log
 - Sat 5 Dec ~7 PM: brief read, plan written, scaffold delegated, schemas drafted + validated against example fixtures (`shared/examples/`, clearly labelled EXAMPLE).
 - Sat 5 Dec ~7:30 PM: step 1a passed review (lint, typecheck, test, web build all exit 0). Inter is self-hosted via @fontsource-variable/inter, so the build needs no network access. TypeScript is pinned to ~6.0 because typescript-eslint and eslint-config-next don't support 7 yet.
+- Sat 5 Dec ~7:15 PM: session resumed. Re-ran step 1a checks (all exit 0). Found step 1 missing the zod mirrors / reportHash / schema tests from the brief → step 1c (`prompts/01c-shared-zod.md`) delegated.
+- Sat 5 Dec ~7:25 PM: step 1c passed review — re-ran lint, typecheck, test (shared 41/41, api 1/1), web build: all exit 0. Example fixture reportHash matches computed JCS hash. Note: `@sentinel/shared` index pulls in `node:crypto`; web may need a browser-safe entry later.
