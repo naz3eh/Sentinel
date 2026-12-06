@@ -53,6 +53,9 @@ importers:
       hono:
         specifier: ^4.13.23
         version: 4.13.23
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       viem:
         specifier: ^2.58.10
         version: 2.58.10(typescript@6.0.3)(zod@3.25.76)
@@ -84,9 +87,6 @@ importers:
       eslint:
         specifier: ^10
         version: 10.16.0(jiti@2.7.0)
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
