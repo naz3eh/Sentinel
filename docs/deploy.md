@@ -77,6 +77,7 @@ Do **not** set:
 | `NEXT_PUBLIC_SELLER_ACCOUNT_ID` | `0.0.11735699` |
 | `NEXT_PUBLIC_CHECK_PRICE_USDC` | `0.01` |
 | `NEXT_PUBLIC_ENS_NAME` | the ENS name from step 7 (leave the default until then) |
+| `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional public Sepolia RPC (never a keyed URL; empty uses publicnode) |
 
 3. After the first deploy, copy the Vercel URL into Railway's `CORS_ORIGINS` and redeploy the API.
 4. **Check:** open the URL in a clean browser. Decisions and Books load from the mirror, and "Run

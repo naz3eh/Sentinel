@@ -12,7 +12,7 @@ import {
   type Direction,
   type SampleResult,
 } from '@/lib/check';
-import { config } from '@/lib/config';
+import { config, type HederaNetwork } from '@/lib/config';
 import { verdictTone } from '@/lib/decisions';
 import { resolveSentinel, type SentinelRecords } from '@/lib/ens';
 import { reasonText } from '@/lib/reasons';
@@ -31,40 +31,36 @@ function RecordRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function Resolver() {
+function Missing({ error }: { error?: string }) {
+  return <span className="text-zinc-400">{error ? `Invalid or missing (${error})` : 'Not configured'}</span>;
+}
+
+function Resolver({
+  records,
+  busy,
+  onResolve,
+}: {
+  records: SentinelRecords | null;
+  busy: boolean;
+  onResolve: (name: string) => void;
+}) {
   const [name, setName] = useState(config.ensName);
-  const [records, setRecords] = useState<SentinelRecords | null>(null);
-  const [busy, setBusy] = useState(false);
+  const err = records?.source === 'ens' ? records.errors : {};
+  const network = (records?.network as HederaNetwork | null) ?? config.network;
 
-  const resolve = async (n: string) => {
-    setBusy(true);
-    try {
-      setRecords(await resolveSentinel(n.trim()));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    let live = true;
-    void resolveSentinel(config.ensName).then((r) => {
-      if (live) setRecords(r);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
+  let note: ReactNode = null;
+  if (records?.source === 'stub') note = <Badge tone="amber">Not from ENS (deployment settings)</Badge>;
+  else if (records?.source === 'ens' && !records.lookupError) note = <Badge tone="green">Resolved from ENS</Badge>;
+  else if (records?.lookupError) note = <Badge tone="red">Not resolved</Badge>;
 
   return (
     <div>
-      <SubHeading note={records?.source === 'stub' ? <Badge tone="amber">ENS not yet live (stub)</Badge> : null}>
-        Find the service by name
-      </SubHeading>
+      <SubHeading note={note}>Find the service by name</SubHeading>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void resolve(name);
+          onResolve(name);
         }}
       >
         <label className="sr-only" htmlFor="ens-name">
@@ -76,38 +72,58 @@ function Resolver() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           spellCheck={false}
+          maxLength={255}
         />
         <Button type="submit" disabled={busy || !name.trim()}>
-          Resolve
+          {busy ? 'Resolving…' : 'Resolve'}
         </Button>
       </form>
       <dl className="mt-4">
         <RecordRow label="Check endpoint">
-          {records?.endpoint ? <span className="font-mono text-[13px]">{records.endpoint}</span> : <span className="text-zinc-400">Not configured</span>}
+          {records?.endpoint ? <span className="font-mono text-[13px]">{records.endpoint}</span> : <Missing error={err.endpoint} />}
         </RecordRow>
         <RecordRow label="MCP server">
-          {records?.mcp ? <span className="font-mono text-[13px]">{records.mcp}</span> : <span className="text-zinc-400">Not configured</span>}
+          {records?.mcp ? <span className="font-mono text-[13px]">{records.mcp}</span> : <Missing error={err.mcp} />}
         </RecordRow>
-        <RecordRow label="Price">{records?.price ?? '—'}</RecordRow>
+        <RecordRow label="Price">{records?.price ?? <Missing error={err.price} />}</RecordRow>
         <RecordRow label="Seller account">
           {records?.seller ? (
-            <CopyId value={records.seller} href={hashscanAccountUrl(config.network, records.seller)} label="seller account" />
+            <CopyId value={records.seller} href={hashscanAccountUrl(network, records.seller)} label="seller account" />
           ) : (
-            <span className="text-zinc-400">Not configured</span>
+            <Missing error={err.seller} />
           )}
         </RecordRow>
         <RecordRow label="HCS topic">
-          {records ? (
-            <CopyId value={records.topic} href={hashscanTopicUrl(config.network, records.topic)} label="HCS topic" />
+          {records?.topic ? (
+            <CopyId value={records.topic} href={hashscanTopicUrl(network, records.topic)} label="HCS topic" />
           ) : (
-            '—'
+            <Missing error={err.topic} />
           )}
         </RecordRow>
+        <RecordRow label="Network">{records?.network ?? <Missing error={err.network} />}</RecordRow>
+        {records?.source === 'ens' && records.context?.desc ? (
+          <RecordRow label="Agent context">
+            <span title={records.context.desc}>{records.context.desc}</span>
+          </RecordRow>
+        ) : records?.source === 'ens' && err.context ? (
+          <RecordRow label="Agent context">
+            <Missing error={err.context} />
+          </RecordRow>
+        ) : null}
       </dl>
-      {records?.source === 'stub' ? (
+      {records?.source === 'ens' && !records.lookupError && records.name ? (
         <p className="mt-3 text-xs text-zinc-500">
-          These values come from this deployment&apos;s settings, not from ENS. Real ENS resolution on
-          Sepolia replaces them in the next step.
+          Resolved from ENS on Sepolia:{' '}
+          <a className="text-indigo-600 hover:underline" href={records.appUrl ?? undefined} target="_blank" rel="noreferrer">
+            {records.name}
+          </a>
+          . Records are untrusted and validated before use.
+        </p>
+      ) : null}
+      {records?.lookupError ? <p className="mt-3 text-xs text-zinc-500">{records.lookupError}.</p> : null}
+      {records?.source === 'stub' ? (
+        <p className="mt-1 text-xs text-zinc-500">
+          These values come from this deployment&apos;s settings, not from ENS.
         </p>
       ) : null}
     </div>
@@ -187,8 +203,8 @@ function Report({ result }: { result: Extract<SampleResult, { ok: true }> }) {
   );
 }
 
-function TryCheck() {
-  const api = config.apiUrl;
+function TryCheck({ endpoint, fromEns }: { endpoint: string | null; fromEns: boolean }) {
+  const api = endpoint;
   const [form, setForm] = useState<CheckForm>({
     direction: 'HBAR_TO_USDC',
     size: '100',
@@ -225,12 +241,14 @@ function TryCheck() {
       <SubHeading note={<Badge tone="neutral">Free sample</Badge>}>Try a check</SubHeading>
       {!api ? (
         <p className="mb-4 rounded-lg bg-zinc-50 px-4 py-3 text-sm text-zinc-600">
-          The check API is not configured for this deployment (NEXT_PUBLIC_API_URL is unset), so the
-          form is disabled.
+          No check endpoint is known (none resolved from ENS and NEXT_PUBLIC_API_URL is unset), so
+          the form is disabled.
         </p>
       ) : (
         <p className="mb-4 text-sm text-zinc-500">
-          Runs one real pre-trade check in free sample mode. No wallet and no payment.
+          Runs one real pre-trade check in free sample mode against{' '}
+          <span className="font-mono text-[13px]">{api}</span>
+          {fromEns ? ' (from ENS)' : ''}. No wallet and no payment.
         </p>
       )}
       <form onSubmit={submit} className="grid grid-cols-6 items-end gap-3">
@@ -286,10 +304,32 @@ function TryCheck() {
 }
 
 export function DiscoverBody() {
+  const [records, setRecords] = useState<SentinelRecords | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void resolveSentinel(config.ensName).then((r) => {
+      if (live) setRecords(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const resolve = async (n: string) => {
+    setBusy(true);
+    try {
+      setRecords(await resolveSentinel(n));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-12">
-      <Resolver />
-      <TryCheck />
+      <Resolver records={records} busy={busy} onResolve={(n) => void resolve(n)} />
+      <TryCheck endpoint={records?.endpoint ?? null} fromEns={records?.source === 'ens'} />
     </div>
   );
 }

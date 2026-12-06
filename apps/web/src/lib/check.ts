@@ -55,17 +55,25 @@ export type SampleResult =
   | { ok: true; report: CheckReport; raw: unknown }
   | { ok: false; message: string; raw?: unknown };
 
-export async function runSampleCheck(apiUrl: string, body: CheckBody): Promise<SampleResult> {
+/** POST the body to a check endpoint (`.../v1/check`, e.g. resolved from ENS) in free sample mode. */
+export async function runSampleCheck(endpoint: string, body: CheckBody): Promise<SampleResult> {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return { ok: false, message: `The check endpoint is not a valid URL.` };
+  }
+  url.searchParams.set('mode', 'sample');
   let res: Response;
   try {
-    res = await fetch(`${apiUrl}/v1/check?mode=sample`, {
+    res = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    return { ok: false, message: `Could not reach the check API at ${apiUrl}.` };
+    return { ok: false, message: `Could not reach the check API at ${url.origin}.` };
   }
   let json: unknown;
   try {

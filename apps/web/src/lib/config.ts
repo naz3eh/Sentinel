@@ -17,7 +17,9 @@ export const config = {
   network: network(process.env.NEXT_PUBLIC_HEDERA_NETWORK),
   topicId: trim(process.env.NEXT_PUBLIC_HCS_TOPIC_ID) ?? '0.0.11749094',
   mirrorUrl: trim(process.env.NEXT_PUBLIC_MIRROR_NODE_URL) ?? 'https://testnet.mirrornode.hedera.com',
-  ensName: trim(process.env.NEXT_PUBLIC_ENS_NAME) ?? 'sentinel-check.eth',
+  ensName: trim(process.env.NEXT_PUBLIC_ENS_NAME)?.toLowerCase() ?? 'sentinel-check.eth',
+  /** Sepolia JSON-RPC for ENS reads; lib/ens.ts falls back to a public endpoint when unset. */
+  sepoliaRpcUrl: trim(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL),
   apiUrl: trim(process.env.NEXT_PUBLIC_API_URL)?.replace(/\/+$/, ''),
   sellerAccountId: trim(process.env.NEXT_PUBLIC_SELLER_ACCOUNT_ID),
   priceUsdc: trim(process.env.NEXT_PUBLIC_CHECK_PRICE_USDC) ?? '0.01',
