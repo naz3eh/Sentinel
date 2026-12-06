@@ -53,7 +53,18 @@ type Payment = {
 export class Journal {
   private db: Database.Database;
   private guard: Database.Database;
-  constructor(path: string, account: string) {
+  private readonly inspectOnly: boolean;
+  /** `readonly` opens an existing journal for inspection: no files are created or written. */
+  constructor(path: string, account: string, opts: { readonly?: boolean } = {}) {
+    this.inspectOnly = opts.readonly === true;
+    if (this.inspectOnly) {
+      this.db = new Database(path, { readonly: true, fileMustExist: true });
+      this.guard = this.db;
+      const owner = this.db.prepare('SELECT account FROM owner').get() as
+        { account: string } | undefined;
+      if (owner && owner.account !== account) throw new Error('State belongs to another trader');
+      return;
+    }
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path);
     this.guard = new Database(path + '.lock.sqlite', { timeout: 0 });
@@ -78,7 +89,7 @@ export class Journal {
     }
   }
   close() {
-    this.guard.close();
+    if (!this.inspectOnly) this.guard.close();
     this.db.close();
   }
   all(): Run[] {

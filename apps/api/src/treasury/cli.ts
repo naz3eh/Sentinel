@@ -7,6 +7,7 @@ import { createHederaClient, parseOperatorKey } from '../hedera/client.js';
 import { chainPorts, lookupFill, lookupApproval } from './chain.js';
 import { Journal } from './journal.js';
 import { network, tokens, type Caps } from './policy.js';
+import { loadTraderEnv, readCaps } from './env.js';
 import { paidBuyer, modelDecision, eventPublisher } from './services.js';
 import { cycle, recover, chooseIntent } from './worker.js';
 
@@ -15,17 +16,9 @@ function required(k: string) {
   if (!v) throw new Error('Set ' + k);
   return v;
 }
-function atomic(k: string) {
-  const v = required('TRADER_' + k);
-  if (!/^[1-9]\d{0,17}$/.test(v)) throw new Error(k + ' must be a positive atomic amount');
-  return BigInt(v);
-}
-function bps(k: string, def: number) {
-  const v = Number(process.env[k] ?? def);
-  if (!Number.isInteger(v) || v < 0 || v > 10000) throw new Error('Invalid ' + k);
-  return v;
-}
 async function main() {
+  // apps/api/.env.trader (or TRADER_ENV_FILE); variables already set in the environment win.
+  loadTraderEnv();
   const [cmd, id] = process.argv.slice(2);
   if (cmd === 'replay' || cmd === 'rehearse') {
     const model =
@@ -137,17 +130,7 @@ async function main() {
     const key = required('TRADER_KEY');
     const c = createHederaClient({ network, operatorId: account, operatorKey: key });
     try {
-      const caps: Caps = {
-        checkPrice: atomic('CHECK_MAX_USDC'),
-        targetUsdcBps: bps('TRADER_TARGET_USDC_BPS', 5000),
-        bandBps: bps('TRADER_BAND_BPS', 100),
-        hbarPerTrade: atomic('HBAR_PER_TRADE'),
-        usdcPerTrade: atomic('USDC_PER_TRADE'),
-        hbarPerDay: atomic('HBAR_PER_DAY'),
-        usdcPerDay: atomic('USDC_PER_DAY'),
-        reserve: atomic('HBAR_RESERVE'),
-        fee: atomic('MAX_FEE'),
-      };
+      const caps: Caps = readCaps();
       const stopped = () => existsSync(resolve(process.env.TRADER_STOP_FILE ?? path + '.stop'));
       const ports = {
         ...chainPorts(account, c, caps.fee, process.env.HEDERA_TESTNET_RPC_URL),
