@@ -1,9 +1,8 @@
 import { serve } from '@hono/node-server';
 import { buildAppFromEnv } from './app.js';
-import { describeMcpPayer } from './mcp/server.js';
 
 const port = Number(process.env.PORT ?? 8787);
-const { app, config, publisher, mcpPayer } = buildAppFromEnv();
+const { app, config, publisher } = buildAppFromEnv();
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`sentinel-api listening on http://localhost:${info.port}`);
@@ -30,9 +29,8 @@ serve({ fetch: app.fetch, port }, (info) => {
       ? 'POST /internal/events: enabled'
       : 'POST /internal/events: OFF (INTERNAL_EVENTS_SECRET is not set)',
   );
-  console.log(describeMcpPayer(mcpPayer));
   console.log(
-    `MCP endpoint: POST /mcp (tool sentinel_check), calling /v1/check ${
+    `MCP endpoint: POST /mcp (tool sentinel_check, caller pays via x402 _meta), calling /v1/check ${
       config.selfUrl ? `at ${config.selfUrl}` : 'in-process'
     }`,
   );

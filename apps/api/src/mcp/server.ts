@@ -1,4 +1,3 @@
-import type { PrivateKey } from '@hiero-ledger/sdk';
 import {
   createMcpHandler,
   fromJsonSchema,
@@ -8,104 +7,44 @@ import {
 } from '@modelcontextprotocol/server';
 import { CheckReport, CheckRequest, type CheckReport as CheckReportT } from '@sentinel/shared';
 import { hashscanTxUrl } from '@sentinel/shared/mirror';
-import { x402Client } from '@x402/core/client';
-import type { PaymentRequirements } from '@x402/core/types';
-import { wrapFetchWithPayment } from '@x402/fetch';
-import { createClientHederaSigner } from '@x402/hedera';
-import { ExactHederaScheme } from '@x402/hedera/exact/client';
+import { decodePaymentResponseHeader, encodePaymentSignatureHeader } from '@x402/core/http';
+import { PaymentPayloadV2Schema, PaymentRequiredV2Schema } from '@x402/core/schemas';
+import type { PaymentPayload, PaymentRequired, SettleResponse } from '@x402/core/types';
 import { z } from 'zod';
 import type { Config } from '../config.js';
-import { parseOperatorKey } from '../hedera/client.js';
 import type { Logger } from '../x402/paid-check.js';
 
-// The MCP adapter: one tool, `sentinel_check`, that buys a check through POST /v1/check with the
-// real x402 flow (402 -> sign -> verify -> settle). It never calls the CheckService directly.
+// The MCP adapter: one tool, `sentinel_check`, that sells the same paid check as POST /v1/check
+// using the official x402 MCP transport (x402 specs/transports-v2/mcp.md). The CALLER pays:
+//
+//   1. No payment in `_meta`: the tool result is `isError: true` with the PaymentRequired terms in
+//      `structuredContent` and the same JSON as text in `content[0]` (the REST 402, unchanged).
+//   2. The client signs and retries with the PaymentPayload in `params._meta["x402/payment"]`.
+//   3. The server forwards it as the PAYMENT-SIGNATURE header to its own POST /v1/check, which does
+//      verify, settle, idempotency (409 on reuse) and the HCS service_payment, exactly as for REST.
+//      On success the result carries `_meta["x402/payment-response"]` (the SettleResponse).
+//
+// This server holds no payer key and never signs anything. `mode: "sample"` stays free.
 //
 // Everything /v1/check returns is treated as data: the report is parsed with the shared schema and
 // only numbers, codes and the schema-capped `reason` are put into the tool's text.
 
 export const MCP_TOOL_NAME = 'sentinel_check';
+/** Request `_meta` key carrying the client's PaymentPayload (x402 MCP transport). */
+export const MCP_PAYMENT_META_KEY = 'x402/payment';
+/** Result `_meta` key carrying the SettleResponse (x402 MCP transport). */
+export const MCP_PAYMENT_RESPONSE_META_KEY = 'x402/payment-response';
 
-export const SAMPLE_NO_PAYER_LINE =
-  'SAMPLE MODE: this server has no payer account configured, so this report is a free sample and was not paid for.';
 export const SAMPLE_REQUESTED_LINE =
   'SAMPLE MODE: you asked for a free sample, so this report was not paid for.';
+export const PAYMENT_REUSED_MESSAGE =
+  'Refused: payment already used for a different request. Nothing was charged again. Sign a new payment for this request.';
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-/** The MCP payer, parsed once. */
-export interface McpPayer {
-  accountId: string;
-  key: PrivateKey;
-}
-
-export type McpPayerStatus =
-  { kind: 'paid'; payer: McpPayer } | { kind: 'sample-only'; reason: string };
-
-/** Resolve the MCP payer from config. Never throws and never includes the key in a reason. */
-export function resolveMcpPayer(
-  config: Pick<Config, 'mcpPayerAccountId' | 'mcpPayerKey'>,
-): McpPayerStatus {
-  const { mcpPayerAccountId: accountId, mcpPayerKey: key } = config;
-  if (!accountId && !key) return { kind: 'sample-only', reason: 'no payer' };
-  if (!accountId) return { kind: 'sample-only', reason: 'MCP_PAYER_ACCOUNT_ID is not set' };
-  if (!key) return { kind: 'sample-only', reason: 'MCP_PAYER_KEY is not set' };
-  try {
-    return { kind: 'paid', payer: { accountId, key: parseOperatorKey(key, 'MCP_PAYER_KEY') } };
-  } catch (err) {
-    return { kind: 'sample-only', reason: (err as Error).message };
-  }
-}
-
-/** One line for the startup log. */
-export function describeMcpPayer(status: McpPayerStatus): string {
-  return status.kind === 'paid'
-    ? `MCP: paid as ${status.payer.accountId}`
-    : `MCP: sample-only (${status.reason})`;
-}
-
-/** What the MCP payer will sign for. Anything else is refused before signing. */
-export interface ExpectedPayment {
-  network: string;
-  scheme: 'exact';
-  asset: string;
-  payTo: string;
-  amount: string;
-}
-
-export function expectedPayment(
-  config: Pick<Config, 'network' | 'paymentUsdcTokenId' | 'sellerAccountId' | 'priceRaw'>,
-): ExpectedPayment | undefined {
-  if (!config.sellerAccountId) return undefined;
-  return {
-    network: config.network,
-    scheme: 'exact',
-    asset: config.paymentUsdcTokenId,
-    payTo: config.sellerAccountId,
-    amount: config.priceRaw,
-  };
-}
-
-/** Why a requirement is refused, or undefined if it is exactly the expected payment. */
-export function requirementMismatch(
-  r: Pick<PaymentRequirements, 'network' | 'scheme' | 'asset' | 'payTo' | 'amount'>,
-  expected: ExpectedPayment,
-): string | undefined {
-  if (r.network !== expected.network) return `network is not ${expected.network}`;
-  if (r.scheme !== expected.scheme) return `scheme is not ${expected.scheme}`;
-  if (r.asset !== expected.asset) return `asset is not USDC ${expected.asset}`;
-  if (r.payTo !== expected.payTo) return `payTo is not Sentinel's seller ${expected.payTo}`;
-  if (r.amount !== expected.amount) return `amount is not the configured price`;
-  return undefined;
-}
-
-class PaymentRefusedError extends Error {}
-
 export interface SentinelMcpOptions {
-  /** Expected payment (network, asset, seller, price) and the payer. */
+  /** Token IDs and price, for the tool description and the report text. */
   config: Config;
-  /** Payer status from resolveMcpPayer(config). */
-  payer: McpPayerStatus;
   /** Reaches /v1/check. In-process this is the app's own fetch; with SENTINEL_SELF_URL, real HTTP. */
   fetch: FetchLike;
   /** Base URL that /v1/check is resolved against (no trailing slash). */
@@ -291,7 +230,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     'Sentinel could not confirm whether the payment settled. Try again shortly.',
   PAYMENT_PENDING: 'The network has not confirmed the payment yet. Try again shortly.',
   PAYMENT_IN_PROGRESS: 'This payment is already being processed. Try again shortly.',
-  PAYMENT_REUSED: 'This payment was already used for a different request.',
+  PAYMENT_REUSED: PAYMENT_REUSED_MESSAGE,
   INVALID_PAYMENT_HEADER: 'Sentinel could not read the payment.',
 };
 
@@ -303,62 +242,48 @@ async function errorFromResponse(res: Response): Promise<string> {
   } catch {
     // Not JSON: fall through to the status-only message.
   }
-  if (res.status === 402) {
-    // The facilitator's reason (e.g. insufficient_funds) is a short code; anything else is dropped.
-    const reason = code && /^[a-z0-9_]{1,64}$/.test(code) ? ` (${code})` : '';
-    return `The payment was not accepted${reason}. No check was charged.`;
-  }
   const known = code ? ERROR_MESSAGES[code] : undefined;
   if (known) return `${known} [HTTP ${res.status} ${code}]`;
   return `Sentinel's /v1/check answered HTTP ${res.status}${code ? ` ${code}` : ''}. The check was not completed.`;
 }
 
-/** Build the x402 client for the MCP payer, locked to exactly one acceptable payment. */
-function payingFetch(
-  base: FetchLike,
-  payer: McpPayer,
-  expected: ExpectedPayment,
-  refusals: string[],
-): FetchLike {
-  const signer = createClientHederaSigner(payer.accountId, payer.key, {
-    network: expected.network,
-  });
-  const client = new x402Client()
-    .register(expected.network as `${string}:${string}`, new ExactHederaScheme(signer))
-    // Spend controls first: only our USDC, capped at our price (atomic units).
-    .setSpendControls({
-      maxAmountPerPayment: false,
-      allowedAssets: [
-        {
-          network: expected.network as `${string}:${string}`,
-          asset: expected.asset,
-          maxAmountPerPayment: expected.amount,
-        },
-      ],
-    })
-    // Then the exact guard: network, scheme, asset, payTo and amount must all match.
-    .registerPolicy((_v, reqs) =>
-      reqs.filter((r) => {
-        const why = requirementMismatch(r, expected);
-        if (why) refusals.push(why);
-        return why === undefined;
-      }),
-    )
-    .onBeforePaymentCreation(async ({ selectedRequirements }) => {
-      // Belt and braces: re-check the one requirement about to be signed.
-      const why = requirementMismatch(selectedRequirements, expected);
-      if (why) {
-        refusals.push(why);
-        return { abort: true, reason: why };
-      }
-      return undefined;
-    });
-  return wrapFetchWithPayment(base as typeof globalThis.fetch, client);
+/** The x402 payment the client put in `params._meta["x402/payment"]`, if any. */
+type PaymentFromMeta =
+  { kind: 'none' } | { kind: 'invalid' } | { kind: 'payment'; payload: PaymentPayload };
+
+export function paymentFromMeta(meta: Record<string, unknown> | undefined): PaymentFromMeta {
+  const raw = meta?.[MCP_PAYMENT_META_KEY];
+  if (raw === undefined || raw === null) return { kind: 'none' };
+  // Validate as an x402 v2 payload, then forward the client's object unchanged.
+  return PaymentPayloadV2Schema.safeParse(raw).success
+    ? { kind: 'payment', payload: raw as PaymentPayload }
+    : { kind: 'invalid' };
+}
+
+/** Transport step 1: the PaymentRequired object as structuredContent and as JSON text. */
+export function paymentRequiredResult(pr: PaymentRequired): CallToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(pr) }],
+    structuredContent: pr as unknown as Record<string, unknown>,
+    isError: true,
+  };
+}
+
+/** The SettleResponse from /v1/check's PAYMENT-RESPONSE header, or undefined if absent or bad. */
+function settleResponseFrom(res: Response): SettleResponse | undefined {
+  const header = res.headers.get('PAYMENT-RESPONSE');
+  if (!header) return undefined;
+  try {
+    const s = decodePaymentResponseHeader(header);
+    return typeof s === 'object' && s !== null && typeof s.success === 'boolean' ? s : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** One McpServer with the sentinel_check tool. A new one is built for every HTTP request. */
 export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
-  const { config, payer, baseUrl } = opts;
+  const { config, baseUrl } = opts;
   const logger = opts.logger ?? console;
   const server = new McpServer({ name: 'sentinel', version: '0.1.0' });
 
@@ -369,13 +294,14 @@ export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
       description:
         'Buys one Sentinel pre-trade check for an HBAR/USDC swap on SaucerSwap (Hedera) and returns a verdict: ' +
         'accept, resize (with the largest size that passes) or wait. Each paid call costs ' +
-        `${config.priceUsdc} USDC, paid over x402 by this server's own account. ` +
-        'Pass mode "sample" for a free, unpaid sample.',
+        `${config.priceUsdc} USDC, paid by the caller over x402 (MCP transport): a call without payment ` +
+        'returns the payment terms (isError, PaymentRequired in structuredContent); sign them and call ' +
+        'again with the PaymentPayload in _meta["x402/payment"]. Pass mode "sample" for a free, unpaid sample.',
       inputSchema: fromJsonSchema<ToolArgs>(INPUT_SCHEMA),
       outputSchema: fromJsonSchema(OUTPUT_SCHEMA),
       annotations: { readOnlyHint: false, openWorldHint: true, idempotentHint: false },
     },
-    async (args): Promise<CallToolResult> => {
+    async (args, ctx): Promise<CallToolResult> => {
       try {
         const { mode, ...rest } = args;
         const parsed = CheckRequest.safeParse(rest);
@@ -385,58 +311,47 @@ export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
             .join('; ');
           return toolError(`Invalid input, nothing was bought: ${msg}`);
         }
-
-        const sampleLine =
-          mode === 'sample'
-            ? SAMPLE_REQUESTED_LINE
-            : payer.kind === 'sample-only'
-              ? SAMPLE_NO_PAYER_LINE
-              : undefined;
-        const init: RequestInit = {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(parsed.data),
-          signal: AbortSignal.timeout(90_000),
-        };
-
-        let res: Response;
-        const refusals: string[] = [];
-        if (sampleLine !== undefined || payer.kind !== 'paid') {
-          res = await opts.fetch(`${baseUrl}/v1/check?mode=sample`, init);
-        } else {
-          const expected = expectedPayment(config);
-          if (!expected) {
+        const sample = mode === 'sample';
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        if (!sample) {
+          const payment = paymentFromMeta(ctx.mcpReq._meta as Record<string, unknown> | undefined);
+          if (payment.kind === 'invalid') {
             return toolError(
-              'Paid checks are not configured on this Sentinel server (no seller account). Use mode "sample".',
+              `_meta["${MCP_PAYMENT_META_KEY}"] is not a valid x402 PaymentPayload. Nothing was charged.`,
             );
           }
-          try {
-            res = await payingFetch(
-              opts.fetch,
-              payer.payer,
-              expected,
-              refusals,
-            )(`${baseUrl}/v1/check`, init);
-          } catch (err) {
-            const msg = String(err);
-            if (refusals.length > 0) throw new PaymentRefusedError(refusals[0]!);
-            if (/spendControls/.test(msg)) {
-              // Spend controls run before the policy: only our USDC, at most our price.
-              throw new PaymentRefusedError('amount or asset is not the configured price in USDC');
-            }
-            if (/filtered out|aborted/.test(msg)) {
-              throw new PaymentRefusedError('it is not the expected payment');
-            }
-            throw err;
+          if (payment.kind === 'payment') {
+            headers['PAYMENT-SIGNATURE'] = encodePaymentSignatureHeader(payment.payload);
           }
         }
 
+        const res = await opts.fetch(`${baseUrl}/v1/check${sample ? '?mode=sample' : ''}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(parsed.data),
+          signal: AbortSignal.timeout(90_000),
+        });
+
+        if (res.status === 402) {
+          let body: unknown;
+          try {
+            body = await res.json();
+          } catch {
+            body = undefined;
+          }
+          if (!PaymentRequiredV2Schema.safeParse(body).success) {
+            return toolError('Sentinel asked for payment but its terms could not be read.');
+          }
+          // The same PaymentRequired object REST puts in its 402 body.
+          return paymentRequiredResult(body as PaymentRequired);
+        }
         if (res.status !== 200) return toolError(await errorFromResponse(res));
 
         const body: unknown = await res.json();
         let report: CheckReportT;
         let settlement: Settlement | null = null;
-        if (sampleLine !== undefined) {
+        let paymentResponse: SettleResponse | undefined;
+        if (sample) {
           const p = SampleBody.safeParse(body);
           if (!p.success) return toolError('Sentinel returned a report that failed validation.');
           report = p.data.report;
@@ -445,6 +360,7 @@ export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
           if (!p.success) return toolError('Sentinel returned a report that failed validation.');
           report = p.data.report;
           settlement = p.data.settlement;
+          paymentResponse = settleResponseFrom(res);
         }
 
         const text = formatReportText(report, settlement, [
@@ -452,15 +368,13 @@ export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
           config.paymentUsdcTokenId,
         ]);
         return {
-          content: [{ type: 'text', text: sampleLine ? `${sampleLine}\n${text}` : text }],
-          structuredContent: { report, settlement, sample: sampleLine !== undefined },
+          content: [{ type: 'text', text: sample ? `${SAMPLE_REQUESTED_LINE}\n${text}` : text }],
+          structuredContent: { report, settlement, sample },
+          ...(paymentResponse
+            ? { _meta: { [MCP_PAYMENT_RESPONSE_META_KEY]: paymentResponse } }
+            : {}),
         };
       } catch (err) {
-        if (err instanceof PaymentRefusedError) {
-          return toolError(
-            `Refused to pay: the payment /v1/check asked for does not match this server's configuration (${err.message}). Nothing was signed or paid.`,
-          );
-        }
         logger.error('sentinel_check tool failed', err);
         return toolError('The check could not be completed because Sentinel could not be reached.');
       }
@@ -477,15 +391,12 @@ export interface McpHandlerOptions {
    */
   appFetch: FetchLike;
   httpFetch?: FetchLike;
-  /** Pre-resolved payer; defaults to resolveMcpPayer(config). */
-  payer?: McpPayerStatus;
   logger?: Logger;
 }
 
 /** Stateless Streamable HTTP: a fresh server per request, no session state. */
 export function createSentinelMcpHandler(opts: McpHandlerOptions): McpHttpHandler {
   const { config } = opts;
-  const payer = opts.payer ?? resolveMcpPayer(config);
   const logger = opts.logger ?? console;
   return createMcpHandler(
     ({ requestInfo }) => {
@@ -499,7 +410,7 @@ export function createSentinelMcpHandler(opts: McpHandlerOptions): McpHttpHandle
           baseUrl = 'http://localhost';
         }
       }
-      return createSentinelMcpServer({ config, payer, fetch: fetchFn, baseUrl, logger });
+      return createSentinelMcpServer({ config, fetch: fetchFn, baseUrl, logger });
     },
     {
       onerror: (err) => logger.error('MCP transport error', err),

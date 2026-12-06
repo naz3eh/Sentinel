@@ -103,7 +103,7 @@ export function inputExpenseEvent(
 
 export interface SwapResult {
   requestId: string;
-  /** The token spent: HBAR `0.0.0`, or the swap USDC (SWAP_USDC_TOKEN_ID). Never the payment USDC on testnet. */
+  /** The token spent: HBAR `0.0.0`, or the swap USDC (SWAP_USDC_TOKEN_ID, Circle USDC). */
   tokenIn: { id: string; decimals: number };
   /** Raw units of tokenIn spent. */
   amountIn: string;

@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
         loaders: ['@tailwindcss/turbopack'],
         as: '*.css',
       },
+      // @sentinel/shared is NodeNext TypeScript (`./x.js` imports of `./x.ts` files).
+      '*.ts': {
+        condition: { path: /packages\/shared\/src\// },
+        loaders: [require.resolve('./loaders/shared-ts-ext.cjs')],
+        as: '*.ts',
+      },
     },
   },
 };

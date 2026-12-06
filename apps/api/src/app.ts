@@ -1,6 +1,7 @@
 import { CheckRequest } from '@sentinel/shared';
 import { HTTPFacilitatorClient, type FacilitatorClient } from '@x402/core/server';
 import { Hono, type Context } from 'hono';
+import { cors } from 'hono/cors';
 import type { CheckService } from './check/service.js';
 import { createMarketService } from './check/live.js';
 import { createMockCheckService } from './check/mock.js';
@@ -8,12 +9,7 @@ import { loadConfig, type Config } from './config.js';
 import { publishPaidChecks } from './hedera/events.js';
 import { DisabledPublisher, createPublisher, type HcsPublisher } from './hedera/publisher.js';
 import { registerInternalEvents } from './internal/events.js';
-import {
-  createSentinelMcpHandler,
-  resolveMcpPayer,
-  type FetchLike,
-  type McpPayerStatus,
-} from './mcp/server.js';
+import { createSentinelMcpHandler, type FetchLike } from './mcp/server.js';
 import { getTransaction } from '@sentinel/shared/mirror';
 import {
   X402Gateway,
@@ -47,11 +43,10 @@ export interface AppDeps {
   logger?: Logger;
   /** MCP adapter overrides (tests). Defaults: the app config, in-process fetch into this app. */
   mcp?: {
-    /** Config the MCP tool uses for its payer and its payment guard. Defaults to `config`. */
+    /** Config the MCP tool uses (token IDs, price, selfUrl). Defaults to `config`. */
     config?: Config;
     /** Used instead of global fetch when SENTINEL_SELF_URL is set. */
     httpFetch?: FetchLike;
-    payer?: McpPayerStatus;
   };
 }
 
@@ -62,6 +57,17 @@ export function createApp(deps: AppDeps): Hono {
   const logger = deps.logger ?? console;
   const gateway = new X402Gateway(config, deps.facilitator);
   const app = new Hono();
+  // Browsers (the demo web app) may call the public routes. /internal/* is server-to-server only.
+  const corsMw = cors({
+    origin: config.corsOrigins.length === 0 ? '*' : config.corsOrigins,
+    allowMethods: ['GET', 'POST', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'PAYMENT-SIGNATURE', 'Mcp-Session-Id', 'Mcp-Protocol-Version'],
+    exposeHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'X-Sentinel-Replay'],
+    maxAge: 600,
+  });
+  app.use('/health', corsMw);
+  app.use('/v1/*', corsMw);
+  app.use('/mcp', corsMw);
 
   app.get('/health', (c) => c.json({ ok: true, service: 'sentinel-api' }));
 
@@ -144,11 +150,11 @@ export function createApp(deps: AppDeps): Hono {
     return send(c, result);
   });
 
-  // MCP over Streamable HTTP, stateless: a fresh server per request. The tool buys through
-  // POST /v1/check above (in-process via app.fetch, or SENTINEL_SELF_URL over HTTP).
+  // MCP over Streamable HTTP, stateless: a fresh server per request. The caller pays with the x402
+  // MCP transport; the tool forwards the payment to POST /v1/check above (in-process via app.fetch,
+  // or SENTINEL_SELF_URL over HTTP), so verify, settle, idempotency and HCS are the REST path's.
   const mcp = createSentinelMcpHandler({
     config: deps.mcp?.config ?? config,
-    payer: deps.mcp?.payer,
     httpFetch: deps.mcp?.httpFetch,
     appFetch: (input, init) => Promise.resolve(app.fetch(new Request(input, init))),
     logger,
@@ -162,7 +168,6 @@ export interface EnvApp {
   app: Hono;
   config: Config;
   publisher: HcsPublisher;
-  mcpPayer: McpPayerStatus;
 }
 
 /**
@@ -173,7 +178,6 @@ export function buildAppFromEnv(env: Record<string, string | undefined> = proces
   const config = loadConfig(env);
   const logger: Logger = console;
   const publisher = createPublisher(config);
-  const mcpPayer = resolveMcpPayer(config);
   const app = createApp({
     config,
     checkService:
@@ -190,9 +194,8 @@ export function buildAppFromEnv(env: Record<string, string | undefined> = proces
         },
     mirror: { getTransaction: (txId) => getTransaction(config.mirrorNodeUrl, txId) },
     logger,
-    mcp: { payer: mcpPayer },
   });
-  return { app, config, publisher, mcpPayer };
+  return { app, config, publisher };
 }
 
 export function createAppFromEnv(env: Record<string, string | undefined> = process.env): Hono {

@@ -88,32 +88,60 @@ Common errors:
 ## 6. Calling it over MCP
 
 Sentinel also serves an MCP endpoint (Streamable HTTP, stateless) at `<SENTINEL_URL>/mcp` with one
-tool, `sentinel_check`. Its inputs are `direction`, `amountIn` (a whole-number string in the input
-token's smallest unit: 100 HBAR = `"10000000000"`), `limits` (`maxPriceImpactBps`,
-`maxSlippageBps`, optional `maxOracleDeviationBps`, `maxSourceAgeSeconds`), optional `requestId`,
-and optional `mode: "sample"`.
+tool, `sentinel_check`. **You pay with your own account**, using the official
+[x402 MCP transport](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/mcp.md); the
+hosted server holds no payer key and never spends its own funds.
+
+```sh
+npm run buy:mcp
+npm run buy:mcp -- --amount-hbar 50000
+npm run buy:mcp -- --json    # the raw tool result
+```
+
+`buy-a-check-mcp.ts` reads the same `.env` (steps 1 to 4) and applies the same spend guard as
+`npm run buy`. What happens:
+
+1. It calls `sentinel_check` without payment. The result has `isError: true` and the x402
+   `PaymentRequired` terms in `structuredContent` (the same terms as the REST 402; the same JSON is
+   in `content[0].text`).
+2. It checks the terms (network `hedera:testnet`, scheme `exact`, asset USDC `0.0.429274`, amount at
+   most `MAX_PRICE_USDC`) and your USDC balance, then signs one USDC transfer with `@x402/hedera`.
+3. It calls the tool again with the signed `PaymentPayload` in `params._meta["x402/payment"]`.
+   Sentinel verifies and settles it exactly like the REST flow and returns the report, with the
+   settlement in `_meta["x402/payment-response"]`.
+
+It prints the same lines as `npm run buy` (verdict, settlementId, HashScan link, payer,
+reportHash). The client is `createx402MCPClient` from `@x402/mcp`, so any MCP agent can do the same:
 
 ```ts
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createClientHederaSigner } from '@x402/hedera';
+import { ExactHederaScheme } from '@x402/hedera/exact/client';
+import { createx402MCPClient } from '@x402/mcp';
 
-const client = new Client({ name: 'my-agent', version: '1.0.0' });
-await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:8787/mcp')));
-const result = await client.callTool({
-  name: 'sentinel_check',
-  arguments: {
-    direction: 'HBAR_TO_USDC',
-    amountIn: '10000000000', // 100 HBAR
-    limits: { maxPriceImpactBps: 100, maxSlippageBps: 50 },
-    mode: 'sample', // drop this for a paid check
-  },
+const signer = createClientHederaSigner(accountId, privateKey, { network: 'hedera:testnet' });
+const client = createx402MCPClient({
+  name: 'my-agent',
+  version: '1.0.0',
+  schemes: [{ network: 'hedera:testnet', client: new ExactHederaScheme(signer) }],
+  autoPayment: true,
+  onPaymentRequested: ({ paymentRequired }) => /* check the terms */ true,
 });
-console.log(result.content); // verdict line, key numbers, reportHash, settlementId
+await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:8787/mcp')));
+const result = await client.callTool('sentinel_check', {
+  direction: 'HBAR_TO_USDC',
+  amountIn: '10000000000', // 100 HBAR, in the input token's smallest unit
+  limits: { maxPriceImpactBps: 100, maxSlippageBps: 50 },
+});
+console.log(result.structuredContent, result.paymentResponse?.transaction);
 await client.close();
 ```
 
-(`npm install @modelcontextprotocol/client` first; it is not a dependency of this folder.)
+Tool inputs: `direction`, `amountIn` (a whole-number string in the input token's smallest unit:
+100 HBAR = `"10000000000"`), `limits` (`maxPriceImpactBps`, `maxSlippageBps`, optional
+`maxOracleDeviationBps`, `maxSourceAgeSeconds`), optional `requestId`, and optional
+`mode: "sample"` for a free, unpaid sample (labelled `SAMPLE MODE` on its first line).
 
-Note: the hosted MCP server pays with **Sentinel's own** payer account, so those checks are
-Sentinel's team traffic, not yours. If the server has no payer configured, the tool returns a free
-sample and says so on its first line. To pay with **your own** account, use the REST flow above
-(`npm run buy`).
+Re-sending the same payment for the same request returns the stored result without a second
+charge. Re-using a payment for a different request is refused with a tool error ("payment already
+used for a different request").

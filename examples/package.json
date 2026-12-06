@@ -9,6 +9,7 @@
   },
   "scripts": {
     "buy": "tsx buy-a-check.ts",
+    "buy:mcp": "tsx buy-a-check-mcp.ts",
     "associate": "tsx associate-usdc.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -16,9 +17,11 @@
   },
   "dependencies": {
     "@hiero-ledger/sdk": "2.90.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@x402/core": "2.33.0",
     "@x402/fetch": "2.33.0",
-    "@x402/hedera": "2.33.0"
+    "@x402/hedera": "2.33.0",
+    "@x402/mcp": "2.33.0"
   },
   "devDependencies": {
     "@types/node": "^22",

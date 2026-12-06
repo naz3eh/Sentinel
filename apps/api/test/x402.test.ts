@@ -458,7 +458,11 @@ describe('config', () => {
       internalEventsSecret: undefined,
       idempotencyDbPath: './data/idempotency.sqlite',
       checkSource: 'live',
+      corsOrigins: [],
     });
+    expect(
+      loadConfig({ CORS_ORIGINS: 'https://a.example, https://b.example' }).corsOrigins,
+    ).toEqual(['https://a.example', 'https://b.example']);
     expect(loadConfig({ CHECK_SOURCE: 'mock' }).checkSource).toBe('mock');
     expect(loadConfig({ CHECK_SOURCE: '' }).checkSource).toBe('live');
     expect(() => loadConfig({ CHECK_SOURCE: 'fake' })).toThrow(/CHECK_SOURCE/);

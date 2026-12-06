@@ -219,14 +219,15 @@ export function parseArgs(argv: string[]): CliOptions {
   return { direction, amountIn, json: argv.includes('--json'), replay: argv.includes('--replay') };
 }
 
-interface Env {
+export interface Env {
   accountId: string;
   key: PrivateKey;
   sentinelUrl: string;
   maxPriceRaw: string;
 }
 
-function readEnv(): Env {
+/** Read ./.env (only that file) and validate it. Errors never include the key. */
+export function readEnv(): Env {
   if (existsSync(ENV_PATH)) process.loadEnvFile(ENV_PATH);
   const accountId = process.env.BUYER_ACCOUNT_ID?.trim() ?? '';
   const rawKey = process.env.BUYER_KEY ?? '';
@@ -256,7 +257,9 @@ function readEnv(): Env {
 }
 
 /** USDC balance from the mirror node, or 'not-associated'. Undefined if the mirror can't answer. */
-async function usdcBalance(accountId: string): Promise<bigint | 'not-associated' | undefined> {
+export async function usdcBalance(
+  accountId: string,
+): Promise<bigint | 'not-associated' | undefined> {
   try {
     const res = await fetch(`${MIRROR_URL}/api/v1/accounts/${accountId}/tokens?token.id=${USDC}`, {
       signal: AbortSignal.timeout(10_000),
@@ -270,9 +273,9 @@ async function usdcBalance(accountId: string): Promise<bigint | 'not-associated'
   }
 }
 
-const notAssociatedHelp = (id: string) =>
+export const notAssociatedHelp = (id: string) =>
   `${id} is not associated with USDC ${USDC}. Run: npm run associate`;
-const insufficientHelp = (id: string, need?: string) =>
+export const insufficientHelp = (id: string, need?: string) =>
   `${id} does not hold enough testnet USDC${need ? ` (needs ${fromRawUnits(need, USDC_DECIMALS)})` : ''}. ` +
   `Get some at ${CIRCLE_FAUCET}: choose Hedera Testnet and paste ${id} (the 0.0.x ID, not the EVM address).`;
 

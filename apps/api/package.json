@@ -23,19 +23,21 @@
     "better-sqlite3": "^13.2.0",
     "canonicalize": "^5.1.0",
     "hono": "^4.13.23",
-    "zod": "^3.25.76",
-    "viem": "^2.58.10"
+    "viem": "^2.58.10",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22",
+    "@x402/mcp": "2.33.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^10",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2",
-    "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1"
+    "vitest": "^5.1.2"
   }
 }
