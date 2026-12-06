@@ -6,6 +6,7 @@
 //   npm run buy -- --amount-hbar 50000
 //   npm run buy -- --direction USDC_TO_HBAR --amount-usdc 25
 //   npm run buy -- --json   # print the raw response
+//   npm run buy -- --replay # re-send the last paid request with the SAME payment (no new charge)
 //
 // SPENDS TESTNET USDC: one check costs what the server asks (0.01 USDC by default). Before it signs
 // anything the script checks the 402: network hedera:testnet, scheme exact, asset USDC 0.0.429274,
@@ -13,7 +14,7 @@
 // never printed: only a signed transfer is sent, and the facilitator submits it.
 //
 // Reads ONLY ./.env next to this file (BUYER_ACCOUNT_ID, BUYER_KEY, SENTINEL_URL, MAX_PRICE_USDC).
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PrivateKey } from '@hiero-ledger/sdk';
 import { x402Client } from '@x402/core/client';
@@ -154,6 +155,43 @@ export interface CliOptions {
   direction: 'HBAR_TO_USDC' | 'USDC_TO_HBAR';
   amountIn: string;
   json: boolean;
+  replay: boolean;
+}
+
+/** Where the last paid request is saved for --replay (gitignored; holds no key material). */
+const LAST_PAYMENT_PATH = new URL('./.last-payment.json', import.meta.url);
+
+interface SavedPayment {
+  url: string;
+  body: string;
+  paymentSignature: string;
+}
+
+/**
+ * Re-send the last paid request with the same PAYMENT-SIGNATURE. Sentinel recognises the payment
+ * and returns the stored result (X-Sentinel-Replay: true) without settling again, so this costs
+ * nothing. No key is needed.
+ */
+async function replay(json: boolean): Promise<void> {
+  if (!existsSync(LAST_PAYMENT_PATH))
+    throw new UserError('nothing to replay: run a paid check first');
+  const saved = JSON.parse(readFileSync(LAST_PAYMENT_PATH, 'utf8')) as SavedPayment;
+  const res = await fetch(saved.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'PAYMENT-SIGNATURE': saved.paymentSignature },
+    body: saved.body,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const text = await res.text();
+  console.error(
+    `replay: HTTP ${res.status}, X-Sentinel-Replay: ${res.headers.get('X-Sentinel-Replay') ?? 'absent'}`,
+  );
+  if (json || res.status !== 200) {
+    console.log(text);
+    if (res.status !== 200) process.exitCode = 1;
+    return;
+  }
+  console.log(formatResult(JSON.parse(text)));
 }
 
 /** Parse CLI flags into the request. Default: HBAR_TO_USDC, 100 HBAR. */
@@ -177,7 +215,7 @@ export function parseArgs(argv: string[]): CliOptions {
     if (hbar !== undefined) throw new UserError('use --amount-usdc with USDC_TO_HBAR');
     amountIn = toRawUnits(usdc ?? '10', USDC_DECIMALS);
   }
-  return { direction, amountIn, json: argv.includes('--json') };
+  return { direction, amountIn, json: argv.includes('--json'), replay: argv.includes('--replay') };
 }
 
 interface Env {
@@ -239,6 +277,7 @@ const insufficientHelp = (id: string, need?: string) =>
 
 async function main(): Promise<void> {
   const cli = parseArgs(process.argv.slice(2));
+  if (cli.replay) return replay(cli.json);
   const env = readEnv();
 
   const refusals: string[] = [];
@@ -279,7 +318,14 @@ async function main(): Promise<void> {
       }
       return undefined;
     });
-  const pay = wrapFetchWithPayment(fetch, client);
+  // Record the payment header we send, so --replay can re-send the exact same payment.
+  let sentPayment: string | undefined;
+  const recordingFetch: typeof fetch = async (input, init) => {
+    const req = new Request(input, init);
+    sentPayment = req.headers.get('PAYMENT-SIGNATURE') ?? sentPayment;
+    return fetch(req);
+  };
+  const pay = wrapFetchWithPayment(recordingFetch, client);
 
   const body = {
     direction: cli.direction,
@@ -309,6 +355,14 @@ async function main(): Promise<void> {
   }
 
   const text = await res.text();
+  if (res.status === 200 && sentPayment) {
+    const saved: SavedPayment = {
+      url: `${env.sentinelUrl}/v1/check`,
+      body: JSON.stringify(body),
+      paymentSignature: sentPayment,
+    };
+    writeFileSync(LAST_PAYMENT_PATH, JSON.stringify(saved));
+  }
   if (cli.json) {
     console.log(text);
     if (res.status !== 200) process.exitCode = 1;

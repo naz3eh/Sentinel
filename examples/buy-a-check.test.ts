@@ -88,7 +88,9 @@ describe('helpers', () => {
       direction: 'HBAR_TO_USDC',
       amountIn: '10000000000',
       json: false,
+      replay: false,
     });
+    expect(parseArgs(['--replay'])).toMatchObject({ replay: true });
     expect(parseArgs(['--amount-hbar', '50000', '--json'])).toMatchObject({
       amountIn: '5000000000000',
       json: true,

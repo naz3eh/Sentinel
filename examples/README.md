@@ -59,6 +59,7 @@ Override it with flags:
 npm run buy -- --amount-hbar 50000
 npm run buy -- --direction USDC_TO_HBAR --amount-usdc 25
 npm run buy -- --json        # the raw JSON response
+npm run buy -- --replay      # re-send the last paid request with the same payment: same result, no new charge
 ```
 
 Expected output:
