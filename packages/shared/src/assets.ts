@@ -2,10 +2,14 @@
 // node:* imports and no import of the package index. apps/web imports this via
 // `@sentinel/shared/assets`.
 //
-// On testnet the payment and swap USDC differ: x402 is paid in Circle USDC (0.0.429274), which has
-// no usable SaucerSwap testnet pool, so swaps use SaucerSwap's test USDC (0.0.5449). Payment-token
-// amounts are revenue and expenses; swap-token amounts are trading only and never revenue. On
-// mainnet both are Circle USDC 0.0.456858.
+// On testnet both x402 payments and swaps use SaucerSwap's test USDC (0.0.5449): Circle USDC
+// (0.0.429274) has no usable SaucerSwap testnet pool, and its faucet did not deliver for us. Circle
+// testnet USDC stays listed (no role) only so old references get a correct label. On mainnet both
+// are Circle USDC 0.0.456858.
+//
+// Revenue is decided by event type, not by token: only service_payment events are revenue. A
+// swap_result amount in the same token is trading P&L and never revenue. isRevenueAsset() says
+// whether a token CAN carry revenue; it is not enough on its own.
 
 export type AssetNetwork = 'hedera:testnet' | 'hedera:mainnet';
 export type AssetRole = 'payment' | 'swap' | 'native' | 'wrapped';
@@ -42,14 +46,14 @@ export const ASSETS: Readonly<Record<AssetNetwork, Readonly<Record<string, Reado
         decimals: 6,
         symbol: 'USDC',
         label: 'Circle USDC (0.0.429274)',
-        roles: ['payment'],
+        roles: [],
       }),
       '0.0.5449': asset({
         id: '0.0.5449',
         decimals: 6,
         symbol: 'USDC',
         label: 'SaucerSwap test USDC (0.0.5449)',
-        roles: ['swap'],
+        roles: ['payment', 'swap'],
       }),
     }),
     'hedera:mainnet': Object.freeze({
@@ -94,7 +98,10 @@ export function assetLabel(network: string, id: string): string {
   return getAsset(network, id)?.label ?? `Unknown token (${id})`;
 }
 
-/** True only for the payment USDC: amounts in it are revenue. Swap-only tokens never are. */
+/**
+ * True only for the payment token: service_payment amounts in it are revenue. Necessary, not
+ * sufficient: a swap_result in the same token (0.0.5449 on testnet) is trading, never revenue.
+ */
 export function isRevenueAsset(network: string, id: string): boolean {
   return getAsset(network, id)?.roles.includes('payment') ?? false;
 }

@@ -50,7 +50,7 @@ const record = async (payer = '0.0.7777'): Promise<PaidCheckRecord> => {
     txId: '0.0.9185802@1700000000.123456789',
     payer,
     amount: '10000',
-    asset: '0.0.429274',
+    asset: '0.0.5449',
     network: 'hedera:testnet',
   };
 };
@@ -66,7 +66,7 @@ describe('event builders', () => {
       requestId: 'hedera-test-0001',
       network: 'hedera:testnet',
       time: '2026-12-05T14:00:00.000Z',
-      amount: { raw: '10000', asset: '0.0.429274', decimals: 6 },
+      amount: { raw: '10000', asset: '0.0.5449', decimals: 6 },
       counterparty: { id: '0.0.7777', team: false },
       policyVersion: 'mock-0',
       reasonCode: 'OK',
@@ -85,7 +85,7 @@ describe('event builders', () => {
     const base = {
       requestId: 'expense-0001',
       amount: '5000',
-      asset: '0.0.429274',
+      asset: '0.0.5449',
       decimals: 6,
       provider: 'https://data.example.com/v1/price?x=1',
       txId: '0.0.1111@1700000001.000000002',
@@ -113,7 +113,7 @@ describe('event builders', () => {
     const base = {
       requestId: 'expense-0002',
       amount: '5000',
-      asset: '0.0.429274',
+      asset: '0.0.5449',
       decimals: 6,
       provider: 'data.example.com',
       txId: '0.0.1111@1700000001.000000002',

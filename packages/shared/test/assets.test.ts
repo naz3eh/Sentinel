@@ -11,10 +11,10 @@ import * as index from '../src/index.js';
 import { POLICY_VERSION, TESTNET_DEVIATION_NOTE, oracleDeviationGates } from '../src/policy.js';
 
 describe('asset registry', () => {
-  it('never counts the swap USDC as revenue on testnet', () => {
-    expect(isRevenueAsset('hedera:testnet', '0.0.5449')).toBe(false);
-    expect(isRevenueAsset('testnet', '0.0.5449')).toBe(false);
-    expect(isRevenueAsset('hedera:testnet', '0.0.429274')).toBe(true);
+  it('takes payments in SaucerSwap test USDC on testnet; Circle testnet USDC has no role', () => {
+    expect(isRevenueAsset('hedera:testnet', '0.0.5449')).toBe(true);
+    expect(isRevenueAsset('testnet', '0.0.5449')).toBe(true);
+    expect(isRevenueAsset('hedera:testnet', '0.0.429274')).toBe(false);
     for (const id of ['0.0.0', '0.0.15058', '0.0.456858', '0.0.999']) {
       expect(isRevenueAsset('hedera:testnet', id)).toBe(false);
     }
@@ -37,11 +37,11 @@ describe('asset registry', () => {
       decimals: 8,
       roles: ['wrapped'],
     });
-    expect(getAsset('hedera:testnet', '0.0.429274')).toMatchObject({
+    expect(getAsset('hedera:testnet', '0.0.429274')).toMatchObject({ decimals: 6, roles: [] });
+    expect(getAsset('hedera:testnet', '0.0.5449')).toMatchObject({
       decimals: 6,
-      roles: ['payment'],
+      roles: ['payment', 'swap'],
     });
-    expect(getAsset('hedera:testnet', '0.0.5449')).toMatchObject({ decimals: 6, roles: ['swap'] });
     expect(getAsset('hedera:mainnet', '0.0.456858')).toMatchObject({
       decimals: 6,
       roles: ['payment', 'swap'],

@@ -31,7 +31,7 @@ const FAKE_SELLER = '0.0.1234';
 const FAKE_MCP_PAYER = '0.0.4321';
 const FAKE_FEE_PAYER = '0.0.9185802';
 const FAKE_TX_ID = `${FAKE_FEE_PAYER}@1700000000.123456789`; // EXAMPLE tx id, never submitted
-const USDC = '0.0.429274';
+const USDC = '0.0.5449';
 
 interface SeenPayment {
   payload: PaymentPayload;

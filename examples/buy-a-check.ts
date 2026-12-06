@@ -9,7 +9,7 @@
 //   npm run buy -- --replay # re-send the last paid request with the SAME payment (no new charge)
 //
 // SPENDS TESTNET USDC: one check costs what the server asks (0.01 USDC by default). Before it signs
-// anything the script checks the 402: network hedera:testnet, scheme exact, asset USDC 0.0.429274,
+// anything the script checks the 402: network hedera:testnet, scheme exact, asset USDC 0.0.5449,
 // amount at most MAX_PRICE_USDC. Anything else is refused. Your key never leaves this machine and is
 // never printed: only a signed transfer is sent, and the facilitator submits it.
 //
@@ -23,7 +23,8 @@ import { createClientHederaSigner } from '@x402/hedera';
 import { ExactHederaScheme } from '@x402/hedera/exact/client';
 
 export const NETWORK = 'hedera:testnet';
-export const USDC = '0.0.429274';
+/** SaucerSwap test USDC: what Sentinel takes on testnet (Circle's faucet did not deliver). */
+export const USDC = '0.0.5449';
 export const USDC_DECIMALS = 6;
 export const HBAR_DECIMALS = 8;
 export const MIRROR_URL = 'https://testnet.mirrornode.hedera.com';
@@ -77,7 +78,7 @@ export type GuardResult = { ok: true } | { ok: false; reason: string };
 
 /**
  * Pure check of one x402 payment requirement before anything is signed: testnet, exact scheme,
- * USDC 0.0.429274, and an amount of at most `maxPriceRaw` (raw USDC units).
+ * USDC 0.0.5449, and an amount of at most `maxPriceRaw` (raw USDC units).
  */
 export function guardRequirement(
   r: { network: string; scheme: string; asset: string; amount: string; payTo: string },

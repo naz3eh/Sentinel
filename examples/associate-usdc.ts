@@ -1,4 +1,4 @@
-// Associate your testnet account with USDC 0.0.429274, so it can hold and pay USDC.
+// Associate your testnet account with SaucerSwap test USDC 0.0.5449, so it can hold and pay it.
 //
 //   npm run associate
 //

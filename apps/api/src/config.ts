@@ -2,8 +2,12 @@ import { HederaEntityId, Network } from '@sentinel/shared';
 import { z } from 'zod';
 
 export const USDC_DECIMALS = 6;
-/** Circle USDC on testnet: the x402 payment asset. Payment-token amounts are revenue/expenses. */
-export const DEFAULT_TESTNET_PAYMENT_USDC = '0.0.429274';
+/**
+ * x402 payment asset on testnet: SaucerSwap's test USDC, the same token as the swap leg. The Circle
+ * testnet faucet (USDC 0.0.429274) did not deliver for us, so payments use 0.0.5449 too. Revenue is
+ * service_payment events only; swap_result amounts in the same token are trading, never revenue.
+ */
+export const DEFAULT_TESTNET_PAYMENT_USDC = '0.0.5449';
 /**
  * SaucerSwap's test USDC on testnet: the swap leg. Circle USDC has no usable SaucerSwap testnet
  * pool. Swap-token amounts are trading only and never revenue.

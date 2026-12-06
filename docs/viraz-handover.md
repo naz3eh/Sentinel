@@ -7,14 +7,16 @@ testnet mirror node, and nothing below was guessed.
 
 | Purpose | Testnet | Mainnet |
 |---|---|---|
-| x402 payment asset (sales, `service_payment`, `input_expense`) | `PAYMENT_USDC_TOKEN_ID` = **`0.0.429274`** (Circle USDC, 6 dp) | `0.0.456858` |
+| x402 payment asset (sales, `service_payment`, `input_expense`) | `PAYMENT_USDC_TOKEN_ID` = **`0.0.5449`** (same token as the swap leg, 6 dp) | `0.0.456858` |
 | Swap leg (quotes, check report `tokenIn`/`tokenOut`, `swap_result`) | `SWAP_USDC_TOKEN_ID` = **`0.0.5449`** (SaucerSwap test USDC, 6 dp) | `0.0.456858` |
 | Wrapped HBAR (pool leg) | `WHBAR_TOKEN_ID` = **`0.0.15058`** (8 dp) | n/a for this doc |
 | Native HBAR in `tokenIn`/`tokenOut` | `0.0.0` (8 dp, tinybars) | `0.0.0` |
 
-Why two USDCs: Circle USDC `0.0.429274` has no usable SaucerSwap testnet pool. Amounts in
-`0.0.5449` are trading only. The books label them **"SaucerSwap test USDC (0.0.5449)"** and never
-count them as revenue.
+Why `0.0.5449` for both on testnet: Circle USDC `0.0.429274` has no usable SaucerSwap testnet
+pool, and Circle's testnet faucet didn't deliver for us (changed Sun 6 Dec ~2:30 PM IST). The
+books label the token **"SaucerSwap test USDC (0.0.5449)"**. Because payment and swap share a
+token on testnet, **revenue is decided by event type**: only `service_payment` is revenue. Your
+`swap_result` amounts are trading P&L and never revenue.
 
 ## 2. SaucerSwap V1 contracts (testnet)
 

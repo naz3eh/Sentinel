@@ -3,7 +3,7 @@
 //   pnpm --filter @sentinel/api run script associate-usdc
 //   (or, from apps/api: pnpm exec tsx scripts/associate-usdc.ts)
 //
-// Associates the operator with USDC (0.0.429274 on testnet, or PAYMENT_USDC_TOKEN_ID). Checks the mirror
+// Associates the operator with the payment USDC (PAYMENT_USDC_TOKEN_ID; 0.0.5449 on testnet). Checks the mirror
 // first and exits 0 without submitting if the association is already there.
 import { TokenAssociateTransaction } from '@hiero-ledger/sdk';
 import { hashscanAccountUrl, hashscanTxUrl } from '@sentinel/shared/mirror';

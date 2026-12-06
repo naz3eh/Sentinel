@@ -150,7 +150,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
     expect(pr.accepts[0]).toMatchObject({
       scheme: 'exact',
       network: 'hedera:testnet',
-      asset: '0.0.429274',
+      asset: '0.0.5449',
       amount: '10000',
       payTo: FAKE_SELLER,
     });
@@ -176,7 +176,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
       payer: FAKE_BUYER,
       network: 'hedera:testnet',
       amount: '10000',
-      asset: '0.0.429274',
+      asset: '0.0.5449',
     });
     const pr = decodePaymentResponseHeader(res.headers.get('PAYMENT-RESPONSE')!);
     expect(pr.transaction).toBe(FAKE_TX_ID);
@@ -188,7 +188,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
       settlementId: FAKE_TX_ID,
       txId: FAKE_TX_ID,
       amount: '10000',
-      asset: '0.0.429274',
+      asset: '0.0.5449',
       network: 'hedera:testnet',
     });
     expect(paidRecords[0]?.report).toEqual(json.report);
@@ -444,7 +444,7 @@ describe('config', () => {
     expect(loadConfig({})).toEqual({
       network: 'hedera:testnet',
       sellerAccountId: undefined,
-      paymentUsdcTokenId: '0.0.429274',
+      paymentUsdcTokenId: '0.0.5449',
       swapUsdcTokenId: '0.0.5449',
       whbarTokenId: '0.0.15058',
       priceUsdc: '0.01',
@@ -468,7 +468,7 @@ describe('config', () => {
       }),
     ).toMatchObject({
       network: 'hedera:testnet',
-      paymentUsdcTokenId: '0.0.429274',
+      paymentUsdcTokenId: '0.0.5449',
       swapUsdcTokenId: '0.0.5449',
       sellerAccountId: undefined,
     });
@@ -483,9 +483,9 @@ describe('config (step 4a: payment vs swap USDC)', () => {
   const MAINNET_USDC = '0.0.456858';
   const quiet = { warn: () => undefined };
 
-  it('keeps the payment and swap tokens separate on testnet', () => {
+  it('defaults both payment and swap USDC to 0.0.5449 on testnet', () => {
     const c = loadConfig({}, quiet);
-    expect(c.paymentUsdcTokenId).toBe('0.0.429274');
+    expect(c.paymentUsdcTokenId).toBe('0.0.5449');
     expect(c.swapUsdcTokenId).toBe('0.0.5449');
     expect(c.whbarTokenId).toBe('0.0.15058');
     const o = loadConfig(
@@ -512,7 +512,7 @@ describe('config (step 4a: payment vs swap USDC)', () => {
       loadConfig({ USDC_TOKEN_ID: '0.0.777', PAYMENT_USDC_TOKEN_ID: '0.0.888' }, logger)
         .paymentUsdcTokenId,
     ).toBe('0.0.888');
-    expect(loadConfig({}, logger).paymentUsdcTokenId).toBe('0.0.429274');
+    expect(loadConfig({}, logger).paymentUsdcTokenId).toBe('0.0.5449');
     expect(warnings).toHaveLength(0);
     // The fallback also satisfies mainnet.
     expect(
