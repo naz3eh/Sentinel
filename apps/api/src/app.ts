@@ -2,7 +2,7 @@ import { CheckRequest } from '@sentinel/shared';
 import { HTTPFacilitatorClient, type FacilitatorClient } from '@x402/core/server';
 import { Hono, type Context } from 'hono';
 import type { CheckService } from './check/service.js';
-import { createMockCheckService } from './check/mock.js';
+import { createMarketService } from './check/live.js';
 import { loadConfig, type Config } from './config.js';
 import { publishPaidChecks } from './hedera/events.js';
 import { DisabledPublisher, createPublisher, type HcsPublisher } from './hedera/publisher.js';
@@ -175,7 +175,7 @@ export function buildAppFromEnv(env: Record<string, string | undefined> = proces
   const mcpPayer = resolveMcpPayer(config);
   const app = createApp({
     config,
-    checkService: createMockCheckService(config),
+    checkService: createMarketService(config.network),
     facilitator: new HTTPFacilitatorClient({ url: config.facilitatorUrl }),
     store: new SqliteIdempotencyStore(config.idempotencyDbPath),
     publisher,

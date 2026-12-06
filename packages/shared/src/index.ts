@@ -5,3 +5,4 @@ export * from './check-report.js';
 export * from './check-request.js';
 export * from './hcs-event.js';
 export * from './report-hash.js';
+export * from './market-check.js';

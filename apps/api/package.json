@@ -8,7 +8,9 @@
     "lint": "eslint src test scripts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "script": "sh -c 'exec tsx \"scripts/$0.ts\" \"$@\"'"
+    "script": "sh -c 'exec tsx \"scripts/$0.ts\" \"$@\"'",
+    "market:check": "tsx src/markets/cli.ts",
+    "treasury": "tsx src/treasury/cli.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "2.90.1",
@@ -21,7 +23,8 @@
     "better-sqlite3": "^13.2.0",
     "canonicalize": "^5.1.0",
     "hono": "^4.13.23",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
@@ -31,6 +34,8 @@
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
   }
 }

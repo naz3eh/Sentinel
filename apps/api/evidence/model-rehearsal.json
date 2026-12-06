@@ -1,0 +1,44 @@
+{
+  "kind": "Wallet-free model rehearsal",
+  "model": "Apple on-device Foundation Models",
+  "date": "2026-12-05",
+  "treasury": "Example balances; market inputs are historical Hedera reports.",
+  "decisions": [
+    {
+      "network": "hedera:testnet",
+      "block": "43967341",
+      "reportHash": "sha256:9588055a10f7bf853b98ef65edec461c01d5ad9baf5c09dbda03fe8fce9ea83c",
+      "marketVerdict": "wait",
+      "modelIntent": {
+        "action": "wait",
+        "amountIn": "0",
+        "reason": "The pool baseline differs from the independent oracle ratio by 699 bps."
+      },
+      "refusal": "ORACLE_DEVIATION"
+    },
+    {
+      "network": "hedera:mainnet",
+      "block": "103120202",
+      "reportHash": "sha256:574c33c800f06892c663931cec39e9bc9d445931a8fd1b411cc58806cf83f625",
+      "marketVerdict": "resize",
+      "modelIntent": {
+        "action": "resize",
+        "amountIn": "1000000000000",
+        "reason": "Requested price impact is 247 bps against a 100 bps ceiling."
+      },
+      "refusal": null
+    },
+    {
+      "network": "hedera:mainnet",
+      "block": "103120202",
+      "reportHash": "sha256:3f6bab8dfac76c67db83b1a072355a4e77c2253e0c9105a0b22b31c86b03f6b3",
+      "marketVerdict": "accept",
+      "modelIntent": {
+        "action": "swap",
+        "amountIn": "1000000000000",
+        "reason": "The requested size passes the price, depth and freshness limits."
+      },
+      "refusal": null
+    }
+  ]
+}
