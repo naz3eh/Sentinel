@@ -14,11 +14,10 @@ Go to [portal.hedera.com](https://portal.hedera.com), create a **testnet** accou
 
 ## 2. Associate USDC
 
-Hedera accounts must be associated with a token before they can hold it. On testnet, Sentinel is
-paid in **SaucerSwap's test USDC `0.0.5449`** (not Circle's `0.0.429274`: Circle's testnet faucet
-did not deliver for us, and Circle USDC has no SaucerSwap testnet pool). If your account has
-unlimited automatic associations (the portal default for new accounts), the swap in step 3
-associates it for you. Otherwise, after step 4 (the `.env` file), run:
+Hedera accounts must be associated with a token before they can hold it. Sentinel is paid in
+**Circle USDC `0.0.429274`** on testnet. If your account has unlimited automatic associations (the
+portal default for new ECDSA accounts), the faucet transfer in step 3 associates it for you.
+Otherwise, after step 4 (the `.env` file), run:
 
 ```sh
 npm run associate
@@ -27,12 +26,11 @@ npm run associate
 `associate-usdc.ts` checks the mirror node first and only submits a `TokenAssociateTransaction`
 (a tiny HBAR fee) if the account is not associated yet.
 
-## 3. Get test USDC (0.0.5449)
+## 3. Get test USDC
 
-Swap some test HBAR for USDC at [testnet.saucerswap.finance](https://testnet.saucerswap.finance):
-connect a wallet holding your testnet account, swap HBAR → USDC, and check that the token you
-receive is **`0.0.5449`**. A few HBAR is plenty: the test pool prices HBAR far above market
-(about 2.4 USDC per HBAR), and one check costs 0.01.
+Open [faucet.circle.com](https://faucet.circle.com), select **Hedera Testnet**, and paste your
+`0.0.x` account ID (not the EVM address). Check on HashScan that **`0.0.429274`** arrived; the
+faucet can take a few minutes, and it is rate-limited.
 
 ## 4. Fill in `.env`
 
@@ -82,10 +80,10 @@ reportHash:   sha256:<64 hex>
 Common errors:
 
 - `BUYER_ACCOUNT_ID and BUYER_KEY not set`: fill in `.env` (step 4).
-- `... is not associated with USDC 0.0.5449`: run `npm run associate` (step 2).
-- `... does not hold enough testnet USDC`: swap HBAR for 0.0.5449 on SaucerSwap testnet (step 3).
+- `... is not associated with USDC 0.0.429274`: run `npm run associate` (step 2).
+- `... does not hold enough testnet USDC`: use the Circle faucet (step 3).
 - `refused to pay: ...`: the server asked for something other than at most `MAX_PRICE_USDC` USDC
-  (`0.0.5449`) on `hedera:testnet`. Nothing was signed.
+  (`0.0.429274`) on `hedera:testnet`. Nothing was signed.
 
 ## 6. Calling it over MCP
 

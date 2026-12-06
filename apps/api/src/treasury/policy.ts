@@ -1,11 +1,23 @@
-import { CheckReport, marketNetworks, verifyReportHash } from '@sentinel/shared';
+import {
+  CheckReport,
+  marketNetworks,
+  oracleDeviationCeilingBps,
+  policyVersionFor,
+  verifyReportHash,
+} from '@sentinel/shared';
 import { parseUnits } from 'viem';
 import { z } from 'zod';
 
 export const network = 'hedera:testnet';
 export const tokens = marketNetworks[network];
 export const routerId = '0.0.19264';
-export const limits = { maxPriceImpactBps: 100, maxSlippageBps: 50, maxOracleDeviationBps: 150 };
+export const limits = {
+  maxPriceImpactBps: 100,
+  maxSlippageBps: 50,
+  // The treasury is testnet-only: 1000 bps there (pool ~7% off market); mainnet would be 150.
+  maxOracleDeviationBps: oracleDeviationCeilingBps(network),
+};
+export const policyVersion = policyVersionFor(network);
 export type Direction = CheckReport['direction'];
 export type Balances = { hbar: bigint; usdc: bigint; associated: boolean; allowance: bigint };
 export type Caps = {
@@ -63,7 +75,7 @@ export function bindReport(
   const sell = direction === 'HBAR_TO_USDC';
   if (
     !verifyReportHash(report) ||
-    report.policyVersion !== 'v1-direct-1' ||
+    report.policyVersion !== policyVersion ||
     report.network !== network ||
     report.requestId !== id ||
     report.direction !== direction ||

@@ -111,7 +111,7 @@ export interface SwapResult {
   expectedOut: string;
   /**
    * Raw tokenOut units actually received, read back from the mirror node. For HBAR_TO_USDC this is
-   * in SWAP_USDC_TOKEN_ID units (SaucerSwap test USDC 0.0.5449 on testnet) and is never revenue.
+   * in SWAP_USDC_TOKEN_ID units (Circle USDC) and is trading P&L, never revenue.
    */
   receivedOut: string;
   /** The real Hedera swap transaction, `0.0.X@s.n`. */

@@ -10,16 +10,19 @@ Status key: `todo` · `doing` · `blocked` · `done` (done = acceptance checks p
 | 1a | Monorepo scaffold (apps/web, apps/api, packages/shared), strict TS, lint, typecheck | Sat 8 PM | done | install, lint, typecheck, test, web build all exit 0; no .env committed |
 | 1b | Draft shared schemas (DRAFT, verbatim from brief) | Sat 8 PM | done | files match brief Appendix A; Nazeeh OK'd with decisions below |
 | 1c | packages/shared zod mirrors + reportHash (JCS) + vitest suite | Sat 8 PM | done | fixtures validate (zod + ajv); symbol ID, decimal amount, swap_result w/o receivedOut, decision w/o verdict rejected; HCS events ≤ 1024 B |
-| 1d | Freeze schemas at 0.1.0 with agreed decisions (verdict mapping, txId cap, HBAR note) | Sat 8 PM | doing | mapping + txId tests pass in zod and ajv; fixture hash recomputed; no `-draft` left |
-| 2 | x402 endpoint (`POST /v1/check`) with mocked check | Sat 11 PM | todo | 402 challenge; paid call returns report + settlementId; repeat = same result; reused payment + different payload rejected; `?mode=sample` free and labelled |
+| 1d | Freeze schemas at 0.1.0 with agreed decisions (verdict mapping, txId cap, HBAR note) | Sat 8 PM | done | mapping + txId tests pass in zod and ajv; fixture hash recomputed; no `-draft` left |
+| 2 | x402 endpoint (`POST /v1/check`) with mocked check | Sat 11 PM | done (live REST run passed Sun 6 Dec) | 402 challenge; paid call returns report + settlementId; repeat = same result; reused payment + different payload rejected; `?mode=sample` free and labelled |
 | 3 | HCS publisher + mirror-node reader | Sun 1 AM | done (live testnet smoke test passed); oracle7 purchase (3b) on hold | one event of each type published on testnet and read back via mirror node, schema-valid |
-| 4 | Integrate Viraz’s live market provider | Sun 10 AM | done on Viraz’s branch | sample and paid paths use the frozen schema; historical accept/resize/wait reports and offline x402 integration are covered |
-| 5 | MCP adapter (Streamable HTTP, tool `sentinel_check` → x402 endpoint) + sample client | Sun 12 PM | code done; **REST live run passed** (0.0.5449, team:true event, replay not charged); next 5b (official x402 MCP `_meta` transport), then MCP live run | outside script with its own testnet account pays and receives a report through MCP |
-| 6 | Frontend: Decisions + Books from HCS, then Discover | Sun 4 PM | todo | loads from mirror node only; skeleton/error/empty states; view-raw toggle; 1280px looks right |
+| 4 | Integrate Viraz’s live market provider | Sun 10 AM | **done**: PR #1 squash-merged; Sun 6 Dec fixes: network oracle ceilings (testnet 1000 bps `v1-direct-1-testnet`, mainnet 150 `v1-direct-1`), `CHECK_SOURCE=live|mock`, feed cadence/age in `treasury status`; treasury demo prep next (4A) | sample and paid paths use the frozen schema; historical accept/resize/wait reports and offline x402 integration are covered |
+| 5 | MCP adapter (Streamable HTTP, tool `sentinel_check` → x402 endpoint) + sample client | Sun 12 PM | code done; REST live run passed (in 0.0.5449, before the token revert); 5b (buyer-signed MCP via x402 `_meta`) is first on the cut list | outside script with its own testnet account pays and receives a report through MCP |
+| 6 | Frontend: Decisions + Books from HCS, then Discover | Sun 4 PM | doing (subagent, `prompts/06-frontend.md`) | loads from mirror node only; skeleton/error/empty states; view-raw toggle; 1280px looks right |
 | 7 | ENS on Sepolia: name + ENSIP-26 records; Discover resolves them | Sun 5 PM | todo | clean browser: name alone → paid check |
 | 8 | Deploy, README, release tests, video script, record | Sun 8 PM | todo | live URL works from a clean browser; video 2–4 min |
 
 Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
+
+## Solo day plan (Nazeeh, Sun 6 Dec; Viraz offline)
+Order: sync → token (Circle 0.0.429274 everywhere) → PR #1 fixes → in parallel (A) treasury demo prep + 5b, (B) frontend → oracle7 input → deploy (Railway API, Vercel web) → ENS Sepolia → outside sale → README/video. Cut order: 5b, mobile layout, "view raw". Never cut: refusal + swap demo, non-team sale, paid input, ENS name → paid check. Ask before pushing.
 
 ## Cut list (in order, if we slip)
 1. Mobile layout. 2. "View raw" polish. 3. Multiple oracle feeds (HBAR/USD only). 4. Books "trading P&L" chart (keep table). Never cut: refusal + executed swap on HashScan, non-team sale, ENS → paid check.
@@ -34,7 +37,14 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 
 - ~~Settle timeout = uncertain charge~~ → fixed in step 3. The mirror lookup uses the payment's txId, taken from the signed transaction bytes, and requires an exact USDC credit to the seller.
 
-## Swap token decision (Nazeeh, Sun 6 Dec ~12:30 IST)
+## Token decision, FINAL (Nazeeh, Sun 6 Dec afternoon): Circle USDC 0.0.429274 for everything
+- Payments, the market check and the treasury swap all use Circle USDC `0.0.429274` on testnet (`0.0.456858` on mainnet). `PAYMENT_USDC_TOKEN_ID = SWAP_USDC_TOKEN_ID = 0.0.429274`; startup asserts both equal `marketNetworks[network].usdc`.
+- Why: Viraz found the SaucerSwap V1 pool WHBAR/0.0.429274 (`0xF25a66c4…E45f`), priced ~7% from Chainlink on 5 Dec (vs ~54× for 0.0.5449), and his treasury needs the check token = swap token.
+- Live re-check Sun 6 Dec (after the revert): deviation **27 bps** at that moment, so the pool moves; it is very thin (50 HBAR → 1,456 bps impact; 5 HBAR → 165 bps; 1 HBAR → 0).
+- The 0.0.5449 team payment on the topic (seq 1) stays; Books shows it under team/test traffic. 0.0.5449 is in the asset registry with no role.
+- **Superseded below**: the 0.0.5449 swap-leg decision and the p0.1-testnet "deviation not gating" rule. Testnet deviation now gates at 1000 bps.
+
+## Swap token decision (SUPERSEDED, Nazeeh, Sun 6 Dec ~12:30 IST)
 - `PAYMENT_USDC_TOKEN_ID=0.0.429274` (Circle) for the x402 price, sales and service_payment / input_expense. `SWAP_USDC_TOKEN_ID=0.0.5449` (SaucerSwap test USDC) for quotes, check report tokenIn/tokenOut and swap_result. Both are `0.0.456858` on mainnet.
 - Verified live (mirror `contracts/call`, read-only):
   - factory 0.0.9959 `getPair(WHBAR 0.0.15058, 0.0.5449)` = pool **0.0.2661044** (token0 = 0.0.5449, token1 = WHBAR);
@@ -99,3 +109,4 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 - Sun 6 Dec ~1:05 PM IST: step 4a passed review. Re-ran lint, typecheck, test (shared 88, api 98, examples 6) and web build: all exit 0. Tightened the mainnet rule: both USDC IDs must equal 0.0.456858, not just each other, and a test was added. `PAYMENT_USDC_TOKEN_ID` / `SWAP_USDC_TOKEN_ID` / `WHBAR_TOKEN_ID` are in config and `.env.example`. Shared `assets` registry: '0.0.5449' is labelled 'SaucerSwap test USDC (0.0.5449)' with role swap, and `isRevenueAsset` is false for it. `policy` constants: p0.1-testnet / p0.1. The mock check's USDC leg = 0.0.5449.
 - Sun 6 Dec ~2:45 PM IST: **testnet payments switched to SaucerSwap USDC 0.0.5449** (Nazeeh). Circle's faucet never delivered to buyer 0.0.11736830. `PAYMENT_USDC_TOKEN_ID=0.0.5449` = `SWAP_USDC_TOKEN_ID` on testnet; mainnet stays 0.0.456858. Asset registry: 0.0.5449 roles payment+swap, Circle 0.0.429274 kept with no role. Revenue = service_payment events only, never swap_result. Seller 0.0.11735699 associated with 0.0.5449 (https://hashscan.io/testnet/transaction/0.0.11735699-1796548216-618073802).
 - **Part 1 REST live run PASSED** (x402.org facilitator accepted 0.0.5449): https://hashscan.io/testnet/transaction/0.0.9185802-1796548260-644360770. SUCCESS; 0.0.5449 −10000 buyer 0.0.11736830 / +10000 seller 0.0.11735699; network fee paid by facilitator 0.0.9185802. Buyer 1310464714 → 1310454714 raw (exactly −0.01). HCS audit topic 0.0.11749094 seq 1 = service_payment, asset 0.0.5449, counterparty 0.0.11736830 team:true, txId = settlementId. `--replay` with the same payment: HTTP 200, X-Sentinel-Replay: true, same settlementId, no new transfer, balances unchanged, still 1 topic message. Run the API locally with `node --env-file=../../.env --import tsx src/index.ts` (index.ts doesn't load .env itself; Railway injects env).
+- Sun 6 Dec afternoon (solo): rebased onto origin/main after PR #1 (Viraz's live market check + treasury) was squash-merged. Conflicts in PLAN.md/shared index resolved, keeping Viraz's rows and both exports. Reverted testnet payments to Circle USDC 0.0.429274 (payment = swap = marketNetworks usdc, asserted at startup). PR #1 fixes: (a) oracle ceiling testnet 1000 / mainnet 150 bps, policyVersion `v1-direct-1-testnet` with the ~7% note in the reason, tests for both networks; (b) `CHECK_SOURCE=live|mock` (default live); (c) HEDERA_TESTNET_RPC_URL already honoured (else hashio), now documented in .env.example; (d) `treasury status` shows HBAR/USD and USDC/USD cadence, age at check and age now; (e) README/MARKETS label the mainnet evidence "read-only mainnet check, no trade". Live testnet check: policy v1-direct-1-testnet, deviation 27 bps, 500 HBAR → resize to 5 HBAR (impact 1456 bps). Frontend delegated (`prompts/06-frontend.md`).

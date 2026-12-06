@@ -1,5 +1,11 @@
 # Handover for Viraz: swap leg, testnet policy, and how to publish events
 
+> **Superseded in part (Sun 6 Dec afternoon).** Sections 1–4 below describe the 0.0.5449 plan,
+> which was dropped. Current rules: Circle USDC `0.0.429274` for payment, check and swap on
+> testnet; policy `v1-direct-1-testnet` with a 1000 bps oracle-deviation ceiling (mainnet
+> `v1-direct-1`, 150 bps); constants in `@sentinel/shared` `policy.ts`. Sections 5–6 (output
+> contract, `/internal/events`) still apply.
+
 Last updated Sun 6 Dec 2026, ~12:45 IST. Every ID and quote below was read live from the Hedera
 testnet mirror node, and nothing below was guessed.
 

@@ -9,6 +9,9 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`sentinel-api listening on http://localhost:${info.port}`);
   if (config.sellerAccountId) {
     console.log(
+      `check source: ${config.checkSource}${config.checkSource === 'mock' ? ' (MOCK reports, not market data)' : ''}`,
+    );
+    console.log(
       `paid mode: ${config.priceUsdc} USDC (${config.paymentUsdcTokenId}) to ${config.sellerAccountId} on ${config.network} via ${config.facilitatorUrl}`,
     );
   } else {

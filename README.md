@@ -14,15 +14,15 @@ pnpm test
 
 The replay verifies each saved report’s canonical hash and prints the network, block, quote, verdict and reason. The network observations are real. Both swap submission and HCS publication in the automated tests use local test doubles.
 
-| Observed proposal | Result | Evidence |
-| --- | --- | --- |
-| 1 HBAR on testnet | The pool quoted 0.041722 USDC. A 6.99% oracle gap exceeded the 1.50% limit. The check returned `wait`. | [Testnet block 43,967,341](https://hashscan.io/testnet/block/43967341) · [Full report](apps/api/evidence/testnet-wait.json) |
-| 100,000 HBAR on mainnet | A 2.47% price impact exceeded the 1% limit. The check returned `resize`. | [Mainnet block 103,120,202](https://hashscan.io/mainnet/block/103120202) · [Full report](apps/api/evidence/mainnet-resize.json) |
-| 10,000 HBAR at the same mainnet block | A separate check returned `accept` and quoted 480.727755 USDC. | [Full report](apps/api/evidence/mainnet-accept.json) |
+| Observed proposal                                                             | Result                                                                                                                                                                                                                                  | Evidence                                                                                                                        |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1 HBAR on testnet (historical, policy `v1-direct-1`)                          | The pool quoted 0.041722 USDC. A 6.99% oracle gap exceeded the then 1.50% limit. The check returned `wait`. Testnet now uses policy `v1-direct-1-testnet` with a 10% ceiling (the testnet pool is ~7% off market); mainnet keeps 1.50%. | [Testnet block 43,967,341](https://hashscan.io/testnet/block/43967341) · [Full report](apps/api/evidence/testnet-wait.json)     |
+| 100,000 HBAR on mainnet (**read-only mainnet check, no trade**)               | A 2.47% price impact exceeded the 1% limit. The check returned `resize`.                                                                                                                                                                | [Mainnet block 103,120,202](https://hashscan.io/mainnet/block/103120202) · [Full report](apps/api/evidence/mainnet-resize.json) |
+| 10,000 HBAR at the same mainnet block (**read-only mainnet check, no trade**) | A separate check returned `accept` and quoted 480.727755 USDC.                                                                                                                                                                          | [Full report](apps/api/evidence/mainnet-accept.json)                                                                            |
 
 In a wallet-free rehearsal, an on-device model chose to wait at the testnet oracle gap, resize the oversized request, and propose a swap for the passing size. The [model transcript](apps/api/evidence/model-rehearsal.json) ties each choice to its report hash.
 
-The historical mainnet reports are read-only. Each retains its original expiry. The funded testnet run will supply the treasury’s actual fill and HCS sequence numbers.
+The historical mainnet reports are read-only mainnet checks: no trade was made on mainnet. Each retains its original expiry. The funded testnet run will supply the treasury’s actual fill and HCS sequence numbers.
 
 ## Follow a decision
 

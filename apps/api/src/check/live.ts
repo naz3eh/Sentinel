@@ -1,4 +1,9 @@
-import { CheckReportWithoutHash, marketNetworks, type MarketNetwork } from '@sentinel/shared';
+import {
+  CheckReportWithoutHash,
+  marketNetworks,
+  oracleDeviationCeilingBps,
+  type MarketNetwork,
+} from '@sentinel/shared';
 import type { CheckService } from './service.js';
 import { runMarketCheck } from '../markets/check.js';
 
@@ -18,7 +23,10 @@ export function createMarketService(network: MarketNetwork, read = runMarketChec
             ...limits,
             maxPriceImpactBps: Math.min(100, limits.maxPriceImpactBps),
             maxSlippageBps: Math.min(50, limits.maxSlippageBps),
-            maxOracleDeviationBps: Math.min(150, limits.maxOracleDeviationBps ?? 150),
+            maxOracleDeviationBps: Math.min(
+              oracleDeviationCeilingBps(network),
+              limits.maxOracleDeviationBps ?? oracleDeviationCeilingBps(network),
+            ),
           },
         },
         mode,

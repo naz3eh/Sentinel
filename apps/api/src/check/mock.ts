@@ -67,8 +67,8 @@ export function createMockCheckService(
 ): CheckService {
   const now = opts.now ?? (() => new Date());
   const hbar = { id: HBAR_TOKEN_ID, decimals: HBAR_DECIMALS };
-  // The USDC leg is the swap token (SaucerSwap test USDC 0.0.5449 on testnet), never the x402
-  // payment token: Circle USDC has no usable SaucerSwap testnet pool.
+  // The USDC leg is the swap token: Circle USDC, the same token as the x402 payment (asserted at
+  // startup).
   const usdc = { id: config.swapUsdcTokenId, decimals: USDC_DECIMALS };
 
   return {

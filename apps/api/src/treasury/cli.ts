@@ -91,6 +91,19 @@ async function main() {
                 .filter((pay) =>
                   [r.id + '-check', r.id + '-renew', r.id + '-resize'].includes(pay.requestId),
                 ),
+              // HBAR/USD and USDC/USD from the latest report: cadence, age when checked, age now.
+              feeds: r.reports.at(-1)?.oracle.feeds.map((f) => ({
+                pair: f.pair,
+                price: f.price,
+                updatedAt: f.updatedAt,
+                expectedCadenceSeconds: f.expectedCadenceSeconds,
+                ageSecondsAtCheck: f.ageSeconds,
+                ageSecondsNow: Math.max(
+                  0,
+                  Math.floor((Date.now() - Date.parse(f.updatedAt)) / 1000),
+                ),
+                staleAtCheck: f.stale,
+              })),
               swapUrl:
                 r.tx && r.fill?.status === 'filled' ? hashscanTxUrl(network, r.tx.id) : undefined,
               hcs: r.proof

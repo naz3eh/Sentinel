@@ -1,6 +1,9 @@
 import { formatUnits, type Address } from 'viem';
 import {
   CHECK_REPORT_SCHEMA_VERSION,
+  TESTNET_DEVIATION_NOTE,
+  oracleDeviationCeilingBps,
+  policyVersionFor,
   withReportHash,
   type CheckReportWithoutHash,
   type ReasonCode,
@@ -85,7 +88,11 @@ export function evaluateMarket(
   const limits = {
     maxPriceImpactBps: Math.min(request.limits?.maxPriceImpactBps ?? 100, 100),
     maxSlippageBps: Math.min(request.limits?.maxSlippageBps ?? 50, 50),
-    maxOracleDeviationBps: Math.min(request.limits?.maxOracleDeviationBps ?? 150, 150),
+    // Network ceiling: testnet 1000 bps (its pool is ~7% off market), mainnet 150 bps.
+    maxOracleDeviationBps: Math.min(
+      request.limits?.maxOracleDeviationBps ?? oracleDeviationCeilingBps(request.network),
+      oracleDeviationCeilingBps(request.network),
+    ),
     maxSourceAgeSeconds: Math.min(request.limits?.maxSourceAgeSeconds ?? 86_400, 86_400),
   };
   const sellHbar = request.tokenIn === '0.0.0';
@@ -185,6 +192,7 @@ export function evaluateMarket(
       (f) => f.updatedAt + Math.min(f.cadence, limits.maxSourceAgeSeconds),
     ),
   );
+  if (request.network === 'hedera:testnet') reason = reason + ' ' + TESTNET_DEVIATION_NOTE;
   const report: CheckReportWithoutHash = {
     schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
     requestId: request.requestId,
@@ -208,7 +216,7 @@ export function evaluateMarket(
     reason,
     generatedAt: iso(now),
     expiresAt: iso(expiry),
-    policyVersion: 'v1-direct-1',
+    policyVersion: policyVersionFor(request.network),
   };
   return withReportHash(report);
 }

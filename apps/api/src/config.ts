@@ -1,18 +1,15 @@
-import { HederaEntityId, Network } from '@sentinel/shared';
+import { HederaEntityId, Network, marketNetworks } from '@sentinel/shared';
 import { z } from 'zod';
 
 export const USDC_DECIMALS = 6;
 /**
- * x402 payment asset on testnet: SaucerSwap's test USDC, the same token as the swap leg. The Circle
- * testnet faucet (USDC 0.0.429274) did not deliver for us, so payments use 0.0.5449 too. Revenue is
- * service_payment events only; swap_result amounts in the same token are trading, never revenue.
+ * x402 payment asset on testnet: Circle USDC, the same token the market check quotes and the
+ * treasury swaps (SaucerSwap V1 has a WHBAR / 0.0.429274 pool, ~7% off market). Revenue is
+ * service_payment events with team: false only; swap_result amounts are trading, never revenue.
  */
-export const DEFAULT_TESTNET_PAYMENT_USDC = '0.0.5449';
-/**
- * SaucerSwap's test USDC on testnet: the swap leg. Circle USDC has no usable SaucerSwap testnet
- * pool. Swap-token amounts are trading only and never revenue.
- */
-export const DEFAULT_TESTNET_SWAP_USDC = '0.0.5449';
+export const DEFAULT_TESTNET_PAYMENT_USDC = '0.0.429274';
+/** Swap leg on testnet: the same Circle USDC (the market check and treasury require it). */
+export const DEFAULT_TESTNET_SWAP_USDC = '0.0.429274';
 export const DEFAULT_TESTNET_WHBAR = '0.0.15058';
 /** Circle USDC on mainnet. Both the payment and the swap token must be this. */
 export const MAINNET_USDC = '0.0.456858';
@@ -32,8 +29,8 @@ export interface Config {
   /** x402 payment asset (Circle USDC). Amounts in it are revenue and expenses. */
   paymentUsdcTokenId: string;
   /**
-   * USDC used for the swap leg of checks and trades. On testnet this is SaucerSwap's test USDC
-   * (0.0.5449), not the payment token; amounts in it are never revenue.
+   * USDC used for the swap leg of checks and trades: Circle USDC, asserted equal to the payment
+   * token and the market check's USDC. Swap amounts are trading, never revenue.
    */
   swapUsdcTokenId: string;
   /** WHBAR token ID, or undefined when unset on mainnet. */
@@ -62,6 +59,8 @@ export interface Config {
   mcpPayerAccountId: string | undefined;
   /** MCP payer private key (hex or DER). Secret: never log it. */
   mcpPayerKey: string | undefined;
+  /** Which check the API sells: `live` (default) or the labelled `mock`. */
+  checkSource: 'live' | 'mock';
   /** Public base URL of this API. When set, the MCP tool calls /v1/check over real HTTP. */
   selfUrl: string | undefined;
 }
@@ -127,6 +126,9 @@ const EnvSchema = z.object({
     }),
   ),
   IDEMPOTENCY_DB_PATH: optional(z.string()).transform((v) => v ?? DEFAULT_IDEMPOTENCY_DB_PATH),
+  // live = Viraz's on-chain market check (default); mock = the labelled MOCK check, for tests and a
+  // local UI without RPC access.
+  CHECK_SOURCE: optional(z.enum(['live', 'mock'])).transform((v) => v ?? 'live'),
   MCP_PAYER_ACCOUNT_ID: optional(HederaEntityId),
   // Presence only; parsed in mcp/server.ts. A custom message keeps zod from echoing the value.
   MCP_PAYER_KEY: optional(z.string({ invalid_type_error: 'must be a string' })),
@@ -166,13 +168,14 @@ export function loadConfig(
   if (!swapUsdcTokenId) {
     throw new Error(`Invalid API config: SWAP_USDC_TOKEN_ID is required on ${e.HEDERA_NETWORK}`);
   }
-  if (
-    e.HEDERA_NETWORK === 'hedera:mainnet' &&
-    (paymentUsdcTokenId !== MAINNET_USDC || swapUsdcTokenId !== MAINNET_USDC)
-  ) {
+  // Startup assertion: the token we are paid in, the token the check quotes and the token the
+  // treasury swaps must be one and the same Circle USDC for this network.
+  const marketUsdc = marketNetworks[e.HEDERA_NETWORK].usdc;
+  if (paymentUsdcTokenId !== marketUsdc || swapUsdcTokenId !== marketUsdc) {
     throw new Error(
-      `Invalid API config: on hedera:mainnet PAYMENT_USDC_TOKEN_ID (${paymentUsdcTokenId}) and ` +
-        `SWAP_USDC_TOKEN_ID (${swapUsdcTokenId}) must be the same token, Circle USDC ${MAINNET_USDC}`,
+      `Invalid API config: on ${e.HEDERA_NETWORK} PAYMENT_USDC_TOKEN_ID (${paymentUsdcTokenId}) and ` +
+        `SWAP_USDC_TOKEN_ID (${swapUsdcTokenId}) must both equal the market check's USDC ` +
+        `${marketUsdc} (Circle USDC${e.HEDERA_NETWORK === 'hedera:mainnet' ? ` ${MAINNET_USDC}` : ''})`,
     );
   }
   return {
@@ -198,6 +201,7 @@ export function loadConfig(
     idempotencyDbPath: e.IDEMPOTENCY_DB_PATH,
     mcpPayerAccountId: e.MCP_PAYER_ACCOUNT_ID,
     mcpPayerKey: e.MCP_PAYER_KEY,
+    checkSource: e.CHECK_SOURCE,
     selfUrl: e.SENTINEL_SELF_URL?.replace(/\/+$/, ''),
   };
 }

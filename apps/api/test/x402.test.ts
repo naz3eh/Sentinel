@@ -150,7 +150,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
     expect(pr.accepts[0]).toMatchObject({
       scheme: 'exact',
       network: 'hedera:testnet',
-      asset: '0.0.5449',
+      asset: '0.0.429274',
       amount: '10000',
       payTo: FAKE_SELLER,
     });
@@ -169,14 +169,14 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
     expect(json.report.policyVersion).toBe('mock-0');
     expect(json.report.reason.startsWith('MOCK:')).toBe(true);
     // The report quotes the swap USDC; the payment (settlement) is in Circle USDC.
-    expect(json.report.tokenOut).toEqual({ id: '0.0.5449', decimals: 6 });
+    expect(json.report.tokenOut).toEqual({ id: '0.0.429274', decimals: 6 });
     expect(json.settlement).toEqual({
       settlementId: FAKE_TX_ID,
       txId: FAKE_TX_ID,
       payer: FAKE_BUYER,
       network: 'hedera:testnet',
       amount: '10000',
-      asset: '0.0.5449',
+      asset: '0.0.429274',
     });
     const pr = decodePaymentResponseHeader(res.headers.get('PAYMENT-RESPONSE')!);
     expect(pr.transaction).toBe(FAKE_TX_ID);
@@ -188,7 +188,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
       settlementId: FAKE_TX_ID,
       txId: FAKE_TX_ID,
       amount: '10000',
-      asset: '0.0.5449',
+      asset: '0.0.429274',
       network: 'hedera:testnet',
     });
     expect(paidRecords[0]?.report).toEqual(json.report);
@@ -283,7 +283,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
       '?mode=sample',
     );
     const u = ((await usdc.json()) as { report: CheckReport }).report;
-    expect(u.tokenIn).toEqual({ id: '0.0.5449', decimals: 6 });
+    expect(u.tokenIn).toEqual({ id: '0.0.429274', decimals: 6 });
     expect(u.tokenOut).toEqual({ id: '0.0.0', decimals: 8 });
     expect(CheckReport.safeParse(u).success).toBe(true);
   });
@@ -444,8 +444,8 @@ describe('config', () => {
     expect(loadConfig({})).toEqual({
       network: 'hedera:testnet',
       sellerAccountId: undefined,
-      paymentUsdcTokenId: '0.0.5449',
-      swapUsdcTokenId: '0.0.5449',
+      paymentUsdcTokenId: '0.0.429274',
+      swapUsdcTokenId: '0.0.429274',
       whbarTokenId: '0.0.15058',
       priceUsdc: '0.01',
       priceRaw: '10000',
@@ -457,7 +457,11 @@ describe('config', () => {
       teamAccountIds: [],
       internalEventsSecret: undefined,
       idempotencyDbPath: './data/idempotency.sqlite',
+      checkSource: 'live',
     });
+    expect(loadConfig({ CHECK_SOURCE: 'mock' }).checkSource).toBe('mock');
+    expect(loadConfig({ CHECK_SOURCE: '' }).checkSource).toBe('live');
+    expect(() => loadConfig({ CHECK_SOURCE: 'fake' })).toThrow(/CHECK_SOURCE/);
     // Empty values from a copied .env.example count as unset; bare `testnet` still works.
     expect(
       loadConfig({
@@ -468,8 +472,8 @@ describe('config', () => {
       }),
     ).toMatchObject({
       network: 'hedera:testnet',
-      paymentUsdcTokenId: '0.0.5449',
-      swapUsdcTokenId: '0.0.5449',
+      paymentUsdcTokenId: '0.0.429274',
+      swapUsdcTokenId: '0.0.429274',
       sellerAccountId: undefined,
     });
     expect(loadConfig({ X402_PRICE_USDC: '1' }).priceRaw).toBe('1000000');
@@ -479,55 +483,49 @@ describe('config', () => {
   });
 });
 
-describe('config (step 4a: payment vs swap USDC)', () => {
+describe('config: one Circle USDC for payment, check and swap', () => {
   const MAINNET_USDC = '0.0.456858';
   const quiet = { warn: () => undefined };
 
-  it('defaults both payment and swap USDC to 0.0.5449 on testnet', () => {
+  it('defaults payment and swap USDC to Circle 0.0.429274 on testnet', () => {
     const c = loadConfig({}, quiet);
-    expect(c.paymentUsdcTokenId).toBe('0.0.5449');
-    expect(c.swapUsdcTokenId).toBe('0.0.5449');
+    expect(c.paymentUsdcTokenId).toBe('0.0.429274');
+    expect(c.swapUsdcTokenId).toBe('0.0.429274');
     expect(c.whbarTokenId).toBe('0.0.15058');
-    const o = loadConfig(
-      { PAYMENT_USDC_TOKEN_ID: '0.0.1', SWAP_USDC_TOKEN_ID: '0.0.2', WHBAR_TOKEN_ID: '0.0.3' },
-      quiet,
-    );
-    expect(o).toMatchObject({
-      paymentUsdcTokenId: '0.0.1',
-      swapUsdcTokenId: '0.0.2',
-      whbarTokenId: '0.0.3',
-    });
     expect(() => loadConfig({ SWAP_USDC_TOKEN_ID: 'usdc' }, quiet)).toThrow(/SWAP_USDC_TOKEN_ID/);
+  });
+
+  it('asserts at startup that the payment token is the market check USDC', () => {
+    for (const env of [
+      { PAYMENT_USDC_TOKEN_ID: '0.0.5449' },
+      { SWAP_USDC_TOKEN_ID: '0.0.5449' },
+      { PAYMENT_USDC_TOKEN_ID: '0.0.5449', SWAP_USDC_TOKEN_ID: '0.0.5449' },
+    ]) {
+      expect(() => loadConfig(env, quiet)).toThrow(
+        /must both equal the market check's USDC 0\.0\.429274/,
+      );
+    }
   });
 
   it('accepts the deprecated USDC_TOKEN_ID as a fallback, with one deprecation note', () => {
     const warnings: string[] = [];
     const logger = { warn: (m: string) => warnings.push(m) };
-    expect(loadConfig({ USDC_TOKEN_ID: '0.0.777' }, logger).paymentUsdcTokenId).toBe('0.0.777');
+    expect(loadConfig({ USDC_TOKEN_ID: '0.0.429274' }, logger).paymentUsdcTokenId).toBe(
+      '0.0.429274',
+    );
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/USDC_TOKEN_ID is deprecated; use PAYMENT_USDC_TOKEN_ID/);
-    // PAYMENT_USDC_TOKEN_ID wins and no note is logged.
     warnings.length = 0;
+    // PAYMENT_USDC_TOKEN_ID wins and no note is logged; a wrong fallback still fails the assertion.
     expect(
-      loadConfig({ USDC_TOKEN_ID: '0.0.777', PAYMENT_USDC_TOKEN_ID: '0.0.888' }, logger)
+      loadConfig({ USDC_TOKEN_ID: '0.0.777', PAYMENT_USDC_TOKEN_ID: '0.0.429274' }, logger)
         .paymentUsdcTokenId,
-    ).toBe('0.0.888');
-    expect(loadConfig({}, logger).paymentUsdcTokenId).toBe('0.0.5449');
+    ).toBe('0.0.429274');
     expect(warnings).toHaveLength(0);
-    // The fallback also satisfies mainnet.
-    expect(
-      loadConfig(
-        {
-          HEDERA_NETWORK: 'mainnet',
-          USDC_TOKEN_ID: MAINNET_USDC,
-          SWAP_USDC_TOKEN_ID: MAINNET_USDC,
-        },
-        quiet,
-      ).paymentUsdcTokenId,
-    ).toBe(MAINNET_USDC);
+    expect(() => loadConfig({ USDC_TOKEN_ID: '0.0.777' }, quiet)).toThrow(/market check's USDC/);
   });
 
-  it('requires both USDC IDs on mainnet and fails when they differ', () => {
+  it('requires both USDC IDs on mainnet, and both must be Circle USDC 0.0.456858', () => {
     const ok = loadConfig(
       {
         HEDERA_NETWORK: 'mainnet',
@@ -551,14 +549,13 @@ describe('config (step 4a: payment vs swap USDC)', () => {
         },
         quiet,
       ),
-    ).toThrow(/must be the same token, Circle USDC 0\.0\.456858/);
-    // Equal but wrong: both must be Circle USDC itself, not merely the same token.
+    ).toThrow(/Circle USDC 0\.0\.456858/);
     expect(() =>
       loadConfig(
         {
           HEDERA_NETWORK: 'mainnet',
-          PAYMENT_USDC_TOKEN_ID: '0.0.5449',
-          SWAP_USDC_TOKEN_ID: '0.0.5449',
+          PAYMENT_USDC_TOKEN_ID: '0.0.429274',
+          SWAP_USDC_TOKEN_ID: '0.0.429274',
         },
         quiet,
       ),

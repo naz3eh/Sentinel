@@ -139,3 +139,64 @@ describe('the paid endpoint’s market-check provider', () => {
     );
   });
 });
+
+describe('network-specific oracle ceiling (testnet 1000 bps, mainnet 150 bps)', () => {
+  // Same quotes, with HBAR/USD moved so the pool baseline sits ~7% (≈690 bps) below the oracle
+  // ratio, like the real testnet pool. EXAMPLE numbers derived from the mainnet fixture above.
+  const gap = (hbarAnswer: bigint): MarketSnapshot => ({
+    ...snapshot,
+    hbar: { ...snapshot.hbar, answer: hbarAnswer },
+  });
+  const testnetInput = marketCheckRequest.parse({
+    ...input,
+    network: 'hedera:testnet',
+    tokenOut: '0.0.429274',
+  });
+
+  it('testnet: a ~7% gap is within the 1000 bps ceiling, labelled with its own policy version', () => {
+    const r = evaluateMarket(testnetInput, gap(5175483n), 'sample', t);
+    expect(validate(r), JSON.stringify(validate.errors)).toBe(true);
+    expect(r.oracleDeviationBps).toBeGreaterThan(600);
+    expect(r.oracleDeviationBps).toBeLessThan(1000);
+    expect(r).toMatchObject({
+      policyVersion: 'v1-direct-1-testnet',
+      limits: { maxOracleDeviationBps: 1000 },
+      verdict: 'resize',
+      reasonCode: 'PRICE_IMPACT_EXCEEDED',
+    });
+    expect(r.reason).toMatch(/Testnet pool is ~7% off market price/);
+  });
+
+  it('mainnet: the same ~7% gap exceeds the 150 bps ceiling and waits', () => {
+    const r = evaluateMarket(input, gap(5175483n), 'sample', t);
+    expect(r).toMatchObject({
+      policyVersion: 'v1-direct-1',
+      limits: { maxOracleDeviationBps: 150 },
+      verdict: 'wait',
+      reasonCode: 'ORACLE_DEVIATION',
+      largestPassingSize: null,
+    });
+    expect(r.reason).not.toMatch(/Testnet/);
+  });
+
+  it('testnet: a gap above 1000 bps still waits, and callers can only tighten the ceiling', () => {
+    expect(evaluateMarket(testnetInput, gap(5500000n), 'sample', t)).toMatchObject({
+      verdict: 'wait',
+      reasonCode: 'ORACLE_DEVIATION',
+    });
+    const loose = evaluateMarket(
+      { ...testnetInput, limits: { maxOracleDeviationBps: 5000 } },
+      gap(5175483n),
+      'sample',
+      t,
+    );
+    expect(loose.limits.maxOracleDeviationBps).toBe(1000);
+    const tight = evaluateMarket(
+      { ...testnetInput, limits: { maxOracleDeviationBps: 150 } },
+      gap(5175483n),
+      'sample',
+      t,
+    );
+    expect(tight).toMatchObject({ verdict: 'wait', reasonCode: 'ORACLE_DEVIATION' });
+  });
+});

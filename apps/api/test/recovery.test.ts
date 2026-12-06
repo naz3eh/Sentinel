@@ -36,7 +36,7 @@ import { InMemoryIdempotencyStore, type IdempotencyStore } from '../src/x402/sto
 const SELLER = '0.0.1234';
 const BUYER = '0.0.7777';
 const FEE_PAYER = '0.0.9185802';
-const USDC = '0.0.5449';
+const USDC = '0.0.429274';
 const PAY_TX = `${FEE_PAYER}@1700000000.123456789`;
 const VALID_START = new Timestamp(1700000000, 123456789);
 

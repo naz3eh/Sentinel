@@ -8,13 +8,19 @@ import {
   isRevenueAsset,
 } from '../src/assets.js';
 import * as index from '../src/index.js';
-import { POLICY_VERSION, TESTNET_DEVIATION_NOTE, oracleDeviationGates } from '../src/policy.js';
+import {
+  ORACLE_DEVIATION_CEILING_BPS,
+  POLICY_VERSION,
+  TESTNET_DEVIATION_NOTE,
+  oracleDeviationCeilingBps,
+  policyVersionFor,
+} from '../src/policy.js';
 
 describe('asset registry', () => {
-  it('takes payments in SaucerSwap test USDC on testnet; Circle testnet USDC has no role', () => {
-    expect(isRevenueAsset('hedera:testnet', '0.0.5449')).toBe(true);
-    expect(isRevenueAsset('testnet', '0.0.5449')).toBe(true);
-    expect(isRevenueAsset('hedera:testnet', '0.0.429274')).toBe(false);
+  it('takes payments in Circle USDC on testnet; SaucerSwap test USDC has no role', () => {
+    expect(isRevenueAsset('hedera:testnet', '0.0.429274')).toBe(true);
+    expect(isRevenueAsset('testnet', '0.0.429274')).toBe(true);
+    expect(isRevenueAsset('hedera:testnet', '0.0.5449')).toBe(false);
     for (const id of ['0.0.0', '0.0.15058', '0.0.456858', '0.0.999']) {
       expect(isRevenueAsset('hedera:testnet', id)).toBe(false);
     }
@@ -37,8 +43,8 @@ describe('asset registry', () => {
       decimals: 8,
       roles: ['wrapped'],
     });
-    expect(getAsset('hedera:testnet', '0.0.429274')).toMatchObject({ decimals: 6, roles: [] });
-    expect(getAsset('hedera:testnet', '0.0.5449')).toMatchObject({
+    expect(getAsset('hedera:testnet', '0.0.5449')).toMatchObject({ decimals: 6, roles: [] });
+    expect(getAsset('hedera:testnet', '0.0.429274')).toMatchObject({
       decimals: 6,
       roles: ['payment', 'swap'],
     });
@@ -97,14 +103,16 @@ describe('asset registry', () => {
 });
 
 describe('policy constants', () => {
-  it('has a testnet policy where the oracle deviation does not gate', () => {
-    expect(POLICY_VERSION).toEqual({ 'hedera:testnet': 'p0.1-testnet', 'hedera:mainnet': 'p0.1' });
-    expect(oracleDeviationGates('p0.1-testnet')).toBe(false);
-    expect(oracleDeviationGates(POLICY_VERSION['hedera:testnet'])).toBe(false);
-    expect(oracleDeviationGates('p0.1')).toBe(true);
-    expect(oracleDeviationGates('mock-0')).toBe(true);
-    expect(TESTNET_DEVIATION_NOTE).toBe(
-      'testnet pool is ~54x off market price; deviation is shown but not used for the verdict on testnet',
-    );
+  it('has a per-network policy version and oracle-deviation ceiling', () => {
+    expect(POLICY_VERSION).toEqual({
+      'hedera:testnet': 'v1-direct-1-testnet',
+      'hedera:mainnet': 'v1-direct-1',
+    });
+    expect(policyVersionFor('hedera:testnet')).toBe('v1-direct-1-testnet');
+    expect(policyVersionFor('hedera:mainnet')).toBe('v1-direct-1');
+    expect(ORACLE_DEVIATION_CEILING_BPS).toEqual({ 'hedera:testnet': 1000, 'hedera:mainnet': 150 });
+    expect(oracleDeviationCeilingBps('hedera:testnet')).toBe(1000);
+    expect(oracleDeviationCeilingBps('hedera:mainnet')).toBe(150);
+    expect(TESTNET_DEVIATION_NOTE).toMatch(/Testnet pool is ~7% off market price/);
   });
 });
