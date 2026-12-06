@@ -37,6 +37,12 @@ export interface Config {
   /** Bearer secret for POST /internal/events. The route is 503 without it. */
   internalEventsSecret: string | undefined;
   idempotencyDbPath: string;
+  /** Account the MCP tool pays /v1/check with. The MCP tool is sample-only without it and the key. */
+  mcpPayerAccountId: string | undefined;
+  /** MCP payer private key (hex or DER). Secret: never log it. */
+  mcpPayerKey: string | undefined;
+  /** Public base URL of this API. When set, the MCP tool calls /v1/check over real HTTP. */
+  selfUrl: string | undefined;
 }
 
 /**
@@ -96,6 +102,10 @@ const EnvSchema = z.object({
     }),
   ),
   IDEMPOTENCY_DB_PATH: optional(z.string()).transform((v) => v ?? DEFAULT_IDEMPOTENCY_DB_PATH),
+  MCP_PAYER_ACCOUNT_ID: optional(HederaEntityId),
+  // Presence only; parsed in mcp/server.ts. A custom message keeps zod from echoing the value.
+  MCP_PAYER_KEY: optional(z.string({ invalid_type_error: 'must be a string' })),
+  SENTINEL_SELF_URL: optional(z.string().url()),
 });
 
 /** Read and validate config from an env-like record. Throws with a readable message. */
@@ -137,15 +147,25 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     teamAccountIds: e.TEAM_ACCOUNT_IDS,
     internalEventsSecret: e.INTERNAL_EVENTS_SECRET,
     idempotencyDbPath: e.IDEMPOTENCY_DB_PATH,
+    mcpPayerAccountId: e.MCP_PAYER_ACCOUNT_ID,
+    mcpPayerKey: e.MCP_PAYER_KEY,
+    selfUrl: e.SENTINEL_SELF_URL?.replace(/\/+$/, ''),
   };
 }
 
-/** True for the operator, the seller and anything in TEAM_ACCOUNT_IDS. */
-export function isTeamAccount(
-  config: Pick<Config, 'operatorId' | 'sellerAccountId' | 'teamAccountIds'>,
-  id: string,
-): boolean {
+export type TeamConfig = Pick<Config, 'operatorId' | 'sellerAccountId' | 'teamAccountIds'> &
+  Partial<Pick<Config, 'mcpPayerAccountId'>>;
+
+/**
+ * True for the operator, the seller, the MCP payer and anything in TEAM_ACCOUNT_IDS. Payments from
+ * these accounts are our own traffic and never count as revenue.
+ */
+export function isTeamAccount(config: TeamConfig, id: string): boolean {
+  if (id === '') return false;
   return (
-    id === config.operatorId || id === config.sellerAccountId || config.teamAccountIds.includes(id)
+    id === config.operatorId ||
+    id === config.sellerAccountId ||
+    id === config.mcpPayerAccountId ||
+    config.teamAccountIds.includes(id)
   );
 }

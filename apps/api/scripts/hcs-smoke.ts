@@ -1,28 +1,28 @@
 // SUBMITS FOUR TRANSACTIONS (costs HBAR). End-to-end HCS check against a scratch topic.
 //
-//   pnpm --filter @sentinel/api run script hcs-smoke --topic <0.0.N> [--i-know]
+//   pnpm --filter @sentinel/api run script hcs-smoke [--topic <0.0.N>]   (default HCS_SMOKE_TOPIC_ID)
 //   (or, from apps/api: pnpm exec tsx scripts/hcs-smoke.ts --topic <0.0.N>)
 //
 // Publishes one EXAMPLE event of each type (requestId prefixed "smoketest-"), reads them back with
 // readTopicEvents and asserts they are schema-valid and equal to what was sent. Refuses to run
-// against HCS_TOPIC_ID (the production audit log) unless --i-know is passed.
+// against HCS_TOPIC_ID (the production audit log); there is no override.
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { HCS_EVENT_VERSION, HcsEvent, HederaEntityId } from '@sentinel/shared';
 import { hashscanTopicUrl, hashscanTxUrl, readTopicEvents } from '@sentinel/shared/mirror';
 import { createHederaClient } from '../src/hedera/client.js';
 import { SdkHcsPublisher } from '../src/hedera/publisher.js';
-import { fail, flag, loadScriptConfig, option } from './_common.js';
+import { fail, loadScriptConfig, option } from './_common.js';
 
 const config = loadScriptConfig(['operatorId', 'operatorKey']);
-const topicId = option('--topic');
+// Defaults to HCS_SMOKE_TOPIC_ID. EXAMPLE events never go to HCS_TOPIC_ID (the audit log): there
+// is no override.
+const topicId = option('--topic') ?? process.env.HCS_SMOKE_TOPIC_ID;
 if (!topicId || !HederaEntityId.safeParse(topicId).success) {
-  fail('pass --topic <0.0.N> (a scratch topic whose submit key is the operator)');
+  fail('set HCS_SMOKE_TOPIC_ID or pass --topic <0.0.N> (a scratch topic, operator as submit key)');
 }
-if (topicId === config.hcsTopicId && !flag('--i-know')) {
-  fail(
-    `${topicId} is HCS_TOPIC_ID, the production audit log. Use a scratch topic, or pass --i-know.`,
-  );
+if (topicId === config.hcsTopicId) {
+  fail(`${topicId} is HCS_TOPIC_ID, the production audit log. The smoke test never writes there.`);
 }
 
 const op = config.operatorId!;

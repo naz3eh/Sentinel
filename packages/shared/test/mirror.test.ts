@@ -104,6 +104,21 @@ describe('readTopicEvents', () => {
     expect(urls[1]!.searchParams.get('limit')).toBe('8');
   });
 
+  it('never sends sequencenumber=gt:0 (the real mirror answers 400)', async () => {
+    const { fetch, urls } = fakeFetch((u) =>
+      u.searchParams.get('sequencenumber') === 'gt:0'
+        ? { status: 400, body: { _status: { messages: [{ message: 'Invalid parameter' }] } } }
+        : { status: 200, body: { messages: [msg(1, b64(JSON.stringify(examples[0])))] } },
+    );
+    const asc = await readTopicEvents(BASE, TOPIC, { limit: 5, order: 'asc', after: 0, fetch });
+    expect(asc.events.map((e) => e.seq)).toEqual([1]);
+    expect(urls[0]!.searchParams.has('sequencenumber')).toBe(false);
+
+    const desc = await readTopicEvents(BASE, TOPIC, { limit: 5, order: 'desc', after: 1, fetch });
+    expect(desc.events).toEqual([]);
+    expect(urls).toHaveLength(1); // nothing precedes seq 1, so no request
+  });
+
   it('stops at limit and returns next for resuming; after maps to sequencenumber', async () => {
     const { fetch, urls } = fakeFetch(() => ({
       status: 200,
