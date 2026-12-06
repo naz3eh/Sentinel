@@ -33,6 +33,21 @@ The historical mainnet reports are read-only mainnet checks: no trade was made o
 
 The service account receives sales and pays its inputs. The trader uses a separate account. Add that trader to the service’s `TEAM_ACCOUNT_IDS` so its purchases appear as internal transfers. Independent sales, inputs, fees and trading gains have distinct economic meanings.
 
+## Outside input
+
+Sentinel pays for one outside input per check cycle over x402, and logs each purchase as an
+`input_expense` event (`team: false`, with the payment's transaction ID) on the HCS audit topic.
+The outside input was discovered via the **Blocky402 Bazaar**, a public x402 directory. Its sellers
+are **not team-controlled**:
+
+| Seller                                | Hedera payTo   | Offer                                           | Status                                          |
+| ------------------------------------- | -------------- | ----------------------------------------------- | ----------------------------------------------- |
+| Vouch (`usevouch.fly.dev`, vouch.eth) | `0.0.11726403` | multi-source HBAR-USDC price, 0.003 Circle USDC | live; used                                      |
+| oracle7 (oracle7.lien.eth)            | `0.0.11716440` | HBAR/USD (Coinbase 1-minute), 0.01 HBAR         | service offline on 6 Dec (account still active) |
+
+The reference price is shown next to Chainlink and the pool price. It is for display only and never
+changes a verdict.
+
 ## Hedera references
 
 - [SaucerSwap V1 contract deployments](https://docs.saucerswap.finance/developers/contracts)

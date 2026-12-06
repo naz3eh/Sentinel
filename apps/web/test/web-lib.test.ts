@@ -201,3 +201,14 @@ describe('Discover', () => {
     ]);
   });
 });
+
+describe('input sources (display only)', () => {
+  it('labels the Bazaar-discovered sellers as not team-controlled and ignores unknown ones', async () => {
+    const { inputSource } = await import('../src/lib/books');
+    expect(inputSource('0.0.11726403')?.name).toMatch(/Vouch/);
+    expect(inputSource('0.0.11716440')?.name).toMatch(/oracle7/);
+    expect(inputSource('0.0.11726403')?.source).toMatch(/Blocky402 Bazaar.*not team-controlled/);
+    expect(inputSource('data.example.com')).toBeUndefined();
+    expect(inputSource('toString')).toBeUndefined();
+  });
+});

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { assetLabel, formatAmount } from '@sentinel/shared/assets';
 import { hashscanAccountUrl, hashscanTxUrl, type TopicEvent } from '@sentinel/shared/mirror';
-import { buildBooks, type AssetTotal } from '@/lib/books';
+import { buildBooks, inputSource, type AssetTotal } from '@/lib/books';
 import { config } from '@/lib/config';
 import { groupThousands, unitOf } from '@/lib/units';
 import { CopyId, Empty, ErrorNote, Skeleton, SubHeading, cx, formatTime } from './ui';
@@ -57,15 +57,32 @@ function EventTable({
               <td className="py-2.5 pr-4">
                 <CopyId
                   value={e.counterparty.id}
-                  href={ACCOUNT.test(e.counterparty.id) ? hashscanAccountUrl(e.network, e.counterparty.id) : undefined}
+                  href={
+                    ACCOUNT.test(e.counterparty.id)
+                      ? hashscanAccountUrl(e.network, e.counterparty.id)
+                      : undefined
+                  }
                   label={partyLabel}
                 />
+                {e.type === 'input_expense' && inputSource(e.counterparty.id) ? (
+                  <div className="mt-0.5 text-xs text-zinc-500">
+                    {inputSource(e.counterparty.id)!.name}
+                    <br />
+                    {inputSource(e.counterparty.id)!.source}
+                  </div>
+                ) : null}
               </td>
               <td className="py-2.5 pr-4">
                 {settle ? (
                   <CopyId
                     value={settle}
-                    href={settleIsTx ? hashscanTxUrl(e.network, settle) : e.txId ? hashscanTxUrl(e.network, e.txId) : undefined}
+                    href={
+                      settleIsTx
+                        ? hashscanTxUrl(e.network, settle)
+                        : e.txId
+                          ? hashscanTxUrl(e.network, e.txId)
+                          : undefined
+                    }
                     label="settlement ID"
                     head={12}
                     tail={8}
@@ -74,7 +91,12 @@ function EventTable({
                   '—'
                 )}
               </td>
-              <td className={cx('py-2.5 text-right font-medium tabular-nums', muted ? 'text-zinc-500' : 'text-zinc-900')}>
+              <td
+                className={cx(
+                  'py-2.5 text-right font-medium tabular-nums',
+                  muted ? 'text-zinc-500' : 'text-zinc-900',
+                )}
+              >
                 {amountCell(e)}
               </td>
             </tr>
@@ -91,7 +113,15 @@ function totalText(t: AssetTotal, signed = false): string {
   return `${sign}${s} ${unitOf(config.network, t.asset)}`;
 }
 
-function SummaryLine({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function SummaryLine({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-6 border-b border-zinc-100 py-3 last:border-b-0">
       <div>
@@ -133,7 +163,9 @@ export function BooksBody({
   return (
     <div className="space-y-10">
       <div>
-        <SubHeading note="service_payment from outside buyers (team: false)">Outside sales</SubHeading>
+        <SubHeading note="service_payment from outside buyers (team: false)">
+          Outside sales
+        </SubHeading>
         {b.revenue.length ? (
           <EventTable rows={b.revenue} partyLabel="Payer" />
         ) : (
@@ -145,11 +177,15 @@ export function BooksBody({
       </div>
 
       <div>
-        <SubHeading note="input_expense: data and services the agent paid for">Paid inputs</SubHeading>
+        <SubHeading note="input_expense: data and services the agent paid for">
+          Paid inputs
+        </SubHeading>
         {b.inputs.length ? (
           <EventTable rows={b.inputs} partyLabel="Paid to" />
         ) : (
-          <Empty title="No paid inputs yet">Inputs the service buys (for example data feeds) appear here.</Empty>
+          <Empty title="No paid inputs yet">
+            Inputs the service buys (for example data feeds) appear here.
+          </Empty>
         )}
       </div>
 
@@ -170,10 +206,16 @@ export function BooksBody({
           >
             {groupThousands(formatAmount(s.networkFeesTinybars, 8))} HBAR
           </SummaryLine>
-          <SummaryLine label="Service margin" hint="Revenue minus inputs, only where they share an asset">
+          <SummaryLine
+            label="Service margin"
+            hint="Revenue minus inputs, only where they share an asset"
+          >
             <Totals list={s.marginByAsset} signed none="n/a (no shared asset yet)" />
           </SummaryLine>
-          <SummaryLine label="Trading P&L" hint="Separate from the service: received minus expected per swap">
+          <SummaryLine
+            label="Trading P&L"
+            hint="Separate from the service: received minus expected per swap"
+          >
             <Totals list={s.tradingByAsset} signed none="No executed swaps" />
           </SummaryLine>
         </div>
@@ -199,9 +241,15 @@ export function BooksBody({
                 const unit = unitOf(e.network, t.outAsset);
                 return (
                   <tr key={t.item.seq} className="border-b border-zinc-50 last:border-b-0">
-                    <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums">{formatTime(e.time)}</td>
+                    <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums">
+                      {formatTime(e.time)}
+                    </td>
                     <td className="py-2.5 pr-4">
-                      <CopyId value={e.txId ?? ''} href={e.txId ? hashscanTxUrl(e.network, e.txId) : undefined} label="swap transaction" />
+                      <CopyId
+                        value={e.txId ?? ''}
+                        href={e.txId ? hashscanTxUrl(e.network, e.txId) : undefined}
+                        label="swap transaction"
+                      />
                     </td>
                     <td className="py-2.5 pr-4 text-right tabular-nums">
                       {groupThousands(formatAmount(e.expectedOut ?? '0', t.outDecimals))} {unit}
@@ -209,7 +257,12 @@ export function BooksBody({
                     <td className="py-2.5 pr-4 text-right tabular-nums">
                       {groupThousands(formatAmount(e.receivedOut ?? '0', t.outDecimals))} {unit}
                     </td>
-                    <td className={cx('py-2.5 pr-4 text-right font-medium tabular-nums', t.diff < 0n ? 'text-red-700' : 'text-emerald-700')}>
+                    <td
+                      className={cx(
+                        'py-2.5 pr-4 text-right font-medium tabular-nums',
+                        t.diff < 0n ? 'text-red-700' : 'text-emerald-700',
+                      )}
+                    >
                       {t.diff > 0n ? '+' : ''}
                       {groupThousands(formatAmount(t.diff, t.outDecimals))} {unit}
                     </td>

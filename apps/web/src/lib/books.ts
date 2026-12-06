@@ -120,3 +120,28 @@ export function buildBooks(events: readonly TopicEvent[]): Books {
     },
   };
 }
+
+/** Where an outside input seller came from. Display only; never affects any number. */
+export interface InputSource {
+  name: string;
+  source: string;
+}
+
+// Outside input sellers, keyed by their Hedera payTo account. Both were discovered on 5 Dec 2026 as
+// payment recipients in the Blocky402 Bazaar (a public x402 directory). Neither is team-controlled
+// (confirmed by Viraz and Nazeeh).
+const INPUT_SOURCES: Readonly<Record<string, InputSource>> = Object.freeze({
+  '0.0.11726403': {
+    name: 'Vouch (usevouch.fly.dev, vouch.eth)',
+    source: 'Discovered via the Blocky402 Bazaar (public x402 directory); not team-controlled',
+  },
+  '0.0.11716440': {
+    name: 'oracle7 (oracle7.lien.eth)',
+    source: 'Discovered via the Blocky402 Bazaar (public x402 directory); not team-controlled',
+  },
+});
+
+/** The known source of an input seller, or undefined for an unknown counterparty. */
+export function inputSource(counterpartyId: string): InputSource | undefined {
+  return Object.hasOwn(INPUT_SOURCES, counterpartyId) ? INPUT_SOURCES[counterpartyId] : undefined;
+}
