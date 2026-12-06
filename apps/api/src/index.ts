@@ -9,7 +9,7 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`sentinel-api listening on http://localhost:${info.port}`);
   if (config.sellerAccountId) {
     console.log(
-      `paid mode: ${config.priceUsdc} USDC (${config.usdcTokenId}) to ${config.sellerAccountId} on ${config.network} via ${config.facilitatorUrl}`,
+      `paid mode: ${config.priceUsdc} USDC (${config.paymentUsdcTokenId}) to ${config.sellerAccountId} on ${config.network} via ${config.facilitatorUrl}`,
     );
   } else {
     console.log(

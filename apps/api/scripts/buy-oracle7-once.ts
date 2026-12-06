@@ -28,7 +28,8 @@ const EXPECTED = {
 } as const;
 
 const config = loadScriptConfig(['operatorId', 'operatorKey']);
-if (config.network !== EXPECTED.network) fail(`this script is testnet-only (got ${config.network})`);
+if (config.network !== EXPECTED.network)
+  fail(`this script is testnet-only (got ${config.network})`);
 const pair = option('--pair') ?? 'HBAR-USD';
 if (!/^[A-Z]{2,6}-[A-Z]{2,6}$/.test(pair)) fail(`bad pair ${pair}`);
 const url = `https://oracle7-production.up.railway.app/quote/${pair}`;
@@ -57,11 +58,9 @@ if (!flag('--yes')) {
   process.exit(0);
 }
 
-const signer = createClientHederaSigner(
-  config.operatorId!,
-  parseOperatorKey(config.operatorKey!),
-  { network: EXPECTED.network },
-);
+const signer = createClientHederaSigner(config.operatorId!, parseOperatorKey(config.operatorKey!), {
+  network: EXPECTED.network,
+});
 const client = new x402Client().register(EXPECTED.network, new ExactHederaScheme(signer));
 // Only the one validated requirement is offered to the client, so it cannot pick anything else.
 const payload = await client.createPaymentPayload({ ...offer, accepts: match });

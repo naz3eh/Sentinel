@@ -93,7 +93,7 @@ export class X402Gateway {
       config.network,
       new ExactHederaScheme({
         defaultAssets: {
-          [config.network]: { asset: config.usdcTokenId, decimals: USDC_DECIMALS },
+          [config.network]: { asset: config.paymentUsdcTokenId, decimals: USDC_DECIMALS },
         },
       }),
     );
@@ -111,7 +111,7 @@ export class X402Gateway {
           network: this.config.network,
           payTo: seller,
           // An explicit raw amount, so no float conversion happens inside the SDK.
-          price: { asset: this.config.usdcTokenId, amount: this.config.priceRaw },
+          price: { asset: this.config.paymentUsdcTokenId, amount: this.config.priceRaw },
         });
       })();
       this.requirementsPromise.catch(() => {
@@ -379,7 +379,7 @@ export async function handlePaidCheck(
       await store.release(key);
     } else {
       const expected: ExpectedTransfer = {
-        asset: config.usdcTokenId,
+        asset: config.paymentUsdcTokenId,
         payTo: config.sellerAccountId ?? '',
         amount: config.priceRaw,
       };

@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./mirror": "./src/mirror.ts"
+    "./mirror": "./src/mirror.ts",
+    "./assets": "./src/assets.ts",
+    "./policy": "./src/policy.ts"
   },
   "scripts": {
     "lint": "eslint src test",

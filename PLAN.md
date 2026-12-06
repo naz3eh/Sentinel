@@ -34,6 +34,16 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
 
 - ~~Settle timeout = uncertain charge~~ → fixed in step 3. The mirror lookup uses the payment's txId, taken from the signed transaction bytes, and requires an exact USDC credit to the seller.
 
+## Swap token decision (Nazeeh, Sun 6 Dec ~12:30 IST)
+- `PAYMENT_USDC_TOKEN_ID=0.0.429274` (Circle) for the x402 price, sales and service_payment / input_expense. `SWAP_USDC_TOKEN_ID=0.0.5449` (SaucerSwap test USDC) for quotes, check report tokenIn/tokenOut and swap_result. Both are `0.0.456858` on mainnet.
+- Verified live (mirror `contracts/call`, read-only):
+  - factory 0.0.9959 `getPair(WHBAR 0.0.15058, 0.0.5449)` = pool **0.0.2661044** (token0 = 0.0.5449, token1 = WHBAR);
+  - router 0.0.19264 `getAmountsOut(1 HBAR)` = 2.410468 USDC(5449);
+  - reserves 316,886 USDC / 131,067 WHBAR.
+- **The test pool is ~54× off market** (~$2.41/HBAR vs ~$0.0445). **Option (a):** policy `p0.1-testnet` computes and shows `oracleDeviationBps` but doesn't gate on it (reason text: "testnet pool is ~54x off market price; deviation is shown but not used for the verdict on testnet"). Impact, slippage, liquidity and freshness still gate. Mainnet `p0.1` gates on deviation. No schema change.
+- **Demo sizing** (live quotes 07:07 UTC; price impact excludes the 0.3% LP fee, measured against a 1-HBAR quote): 300 → 22.7 bps, 500 → 37.8, 650 → 49.1, 800 → 60.4, 1000 → 75.4. **`maxPriceImpactBps = 50`**: 1000 HBAR → resize (largestPassingSize 650), 500 HBAR → accept. If impact includes the fee, use ~80. Re-measure before recording.
+- Books and UI: label swap amounts "SaucerSwap test USDC (0.0.5449)"; never revenue. Trading P&L is separate, valued per token ID.
+
 ## Step 3 decisions (Nazeeh, Sat 5 Dec ~8:30 PM)
 - Operator = seller. Its key lives only in our API's `.env`. The operator is the HCS submit key, and gets associated with USDC `0.0.429274`.
 - Viraz's treasury agent has its own account (listed in `TEAM_ACCOUNT_IDS`, always `team: true`). It publishes `decision` / `swap_result` through `POST /internal/events` (bearer `INTERNAL_EVENTS_SECRET`, compared in constant time). Only our x402 layer writes `service_payment` / `input_expense`.
@@ -85,3 +95,5 @@ Buffer: Sun 8 PM – 10:30 PM for submission form and fixes only.
   - Re-ran lint, typecheck, test (shared 82, api 94, examples 6) and web build: all exit 0. `examples/.env` is gitignored, `.env.example` is not, and apps/api never reads `BUYER_*`. No stray processes.
   - MCP SDK v2 `createMcpHandler` (stateless). Hono adapter not used: localhost-only host checks.
   - Known gap, closed by 5b: the hosted `/mcp` with `MCP_PAYER_*` set would let anyone spend the payer's USDC (to ourselves, but it drains the balance). So **don't set `MCP_PAYER_*` on Railway.** 5b removes the server-side payer.
+- Sun 6 Dec ~12:45 IST: swap-token decision recorded. Pool verified live and demo sizing table computed. `docs/viraz-handover.md` written. Step 4a (`prompts/04a-swap-token-config.md`) delegated: PAYMENT/SWAP token config, shared asset registry and labels, policy constants, mock tokenOut = 0.0.5449. Part 1 live run (REST) is still waiting: buyer 0.0.11736830 has no USDC yet (faucet transfer never arrived).
+- Sun 6 Dec ~1:05 PM IST: step 4a passed review. Re-ran lint, typecheck, test (shared 88, api 98, examples 6) and web build: all exit 0. Tightened the mainnet rule: both USDC IDs must equal 0.0.456858, not just each other, and a test was added. `PAYMENT_USDC_TOKEN_ID` / `SWAP_USDC_TOKEN_ID` / `WHBAR_TOKEN_ID` are in config and `.env.example`. Shared `assets` registry: '0.0.5449' is labelled 'SaucerSwap test USDC (0.0.5449)' with role swap, and `isRevenueAsset` is false for it. `policy` constants: p0.1-testnet / p0.1. The mock check's USDC leg = 0.0.5449.

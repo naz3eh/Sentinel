@@ -168,6 +168,8 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
     expect(json.report.mode).toBe('paid');
     expect(json.report.policyVersion).toBe('mock-0');
     expect(json.report.reason.startsWith('MOCK:')).toBe(true);
+    // The report quotes the swap USDC; the payment (settlement) is in Circle USDC.
+    expect(json.report.tokenOut).toEqual({ id: '0.0.5449', decimals: 6 });
     expect(json.settlement).toEqual({
       settlementId: FAKE_TX_ID,
       txId: FAKE_TX_ID,
@@ -281,7 +283,7 @@ describe.each(STORES)('POST /v1/check (x402, %s store)', (_name, storeFactory) =
       '?mode=sample',
     );
     const u = ((await usdc.json()) as { report: CheckReport }).report;
-    expect(u.tokenIn).toEqual({ id: '0.0.429274', decimals: 6 });
+    expect(u.tokenIn).toEqual({ id: '0.0.5449', decimals: 6 });
     expect(u.tokenOut).toEqual({ id: '0.0.0', decimals: 8 });
     expect(CheckReport.safeParse(u).success).toBe(true);
   });
@@ -442,7 +444,9 @@ describe('config', () => {
     expect(loadConfig({})).toEqual({
       network: 'hedera:testnet',
       sellerAccountId: undefined,
-      usdcTokenId: '0.0.429274',
+      paymentUsdcTokenId: '0.0.429274',
+      swapUsdcTokenId: '0.0.5449',
+      whbarTokenId: '0.0.15058',
       priceUsdc: '0.01',
       priceRaw: '10000',
       facilitatorUrl: 'https://x402.org/facilitator',
@@ -456,16 +460,109 @@ describe('config', () => {
     });
     // Empty values from a copied .env.example count as unset; bare `testnet` still works.
     expect(
-      loadConfig({ HEDERA_NETWORK: 'testnet', USDC_TOKEN_ID: '', SELLER_ACCOUNT_ID: '' }),
+      loadConfig({
+        HEDERA_NETWORK: 'testnet',
+        PAYMENT_USDC_TOKEN_ID: '',
+        SWAP_USDC_TOKEN_ID: '',
+        SELLER_ACCOUNT_ID: '',
+      }),
     ).toMatchObject({
       network: 'hedera:testnet',
-      usdcTokenId: '0.0.429274',
+      paymentUsdcTokenId: '0.0.429274',
+      swapUsdcTokenId: '0.0.5449',
       sellerAccountId: undefined,
     });
     expect(loadConfig({ X402_PRICE_USDC: '1' }).priceRaw).toBe('1000000');
     expect(() => loadConfig({ X402_PRICE_USDC: '0.0000001' })).toThrow(/X402_PRICE_USDC/);
     expect(() => loadConfig({ SELLER_ACCOUNT_ID: 'alice' })).toThrow(/SELLER_ACCOUNT_ID/);
-    expect(() => loadConfig({ HEDERA_NETWORK: 'mainnet' })).toThrow(/USDC_TOKEN_ID/);
+    expect(() => loadConfig({ HEDERA_NETWORK: 'mainnet' })).toThrow(/PAYMENT_USDC_TOKEN_ID/);
+  });
+});
+
+describe('config (step 4a: payment vs swap USDC)', () => {
+  const MAINNET_USDC = '0.0.456858';
+  const quiet = { warn: () => undefined };
+
+  it('keeps the payment and swap tokens separate on testnet', () => {
+    const c = loadConfig({}, quiet);
+    expect(c.paymentUsdcTokenId).toBe('0.0.429274');
+    expect(c.swapUsdcTokenId).toBe('0.0.5449');
+    expect(c.whbarTokenId).toBe('0.0.15058');
+    const o = loadConfig(
+      { PAYMENT_USDC_TOKEN_ID: '0.0.1', SWAP_USDC_TOKEN_ID: '0.0.2', WHBAR_TOKEN_ID: '0.0.3' },
+      quiet,
+    );
+    expect(o).toMatchObject({
+      paymentUsdcTokenId: '0.0.1',
+      swapUsdcTokenId: '0.0.2',
+      whbarTokenId: '0.0.3',
+    });
+    expect(() => loadConfig({ SWAP_USDC_TOKEN_ID: 'usdc' }, quiet)).toThrow(/SWAP_USDC_TOKEN_ID/);
+  });
+
+  it('accepts the deprecated USDC_TOKEN_ID as a fallback, with one deprecation note', () => {
+    const warnings: string[] = [];
+    const logger = { warn: (m: string) => warnings.push(m) };
+    expect(loadConfig({ USDC_TOKEN_ID: '0.0.777' }, logger).paymentUsdcTokenId).toBe('0.0.777');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/USDC_TOKEN_ID is deprecated; use PAYMENT_USDC_TOKEN_ID/);
+    // PAYMENT_USDC_TOKEN_ID wins and no note is logged.
+    warnings.length = 0;
+    expect(
+      loadConfig({ USDC_TOKEN_ID: '0.0.777', PAYMENT_USDC_TOKEN_ID: '0.0.888' }, logger)
+        .paymentUsdcTokenId,
+    ).toBe('0.0.888');
+    expect(loadConfig({}, logger).paymentUsdcTokenId).toBe('0.0.429274');
+    expect(warnings).toHaveLength(0);
+    // The fallback also satisfies mainnet.
+    expect(
+      loadConfig(
+        {
+          HEDERA_NETWORK: 'mainnet',
+          USDC_TOKEN_ID: MAINNET_USDC,
+          SWAP_USDC_TOKEN_ID: MAINNET_USDC,
+        },
+        quiet,
+      ).paymentUsdcTokenId,
+    ).toBe(MAINNET_USDC);
+  });
+
+  it('requires both USDC IDs on mainnet and fails when they differ', () => {
+    const ok = loadConfig(
+      {
+        HEDERA_NETWORK: 'mainnet',
+        PAYMENT_USDC_TOKEN_ID: MAINNET_USDC,
+        SWAP_USDC_TOKEN_ID: MAINNET_USDC,
+      },
+      quiet,
+    );
+    expect(ok.paymentUsdcTokenId).toBe(MAINNET_USDC);
+    expect(ok.swapUsdcTokenId).toBe(MAINNET_USDC);
+    expect(ok.whbarTokenId).toBeUndefined();
+    expect(() =>
+      loadConfig({ HEDERA_NETWORK: 'mainnet', PAYMENT_USDC_TOKEN_ID: MAINNET_USDC }, quiet),
+    ).toThrow(/SWAP_USDC_TOKEN_ID is required on hedera:mainnet/);
+    expect(() =>
+      loadConfig(
+        {
+          HEDERA_NETWORK: 'mainnet',
+          PAYMENT_USDC_TOKEN_ID: MAINNET_USDC,
+          SWAP_USDC_TOKEN_ID: '0.0.5449',
+        },
+        quiet,
+      ),
+    ).toThrow(/must be the same token, Circle USDC 0\.0\.456858/);
+    // Equal but wrong: both must be Circle USDC itself, not merely the same token.
+    expect(() =>
+      loadConfig(
+        {
+          HEDERA_NETWORK: 'mainnet',
+          PAYMENT_USDC_TOKEN_ID: '0.0.5449',
+          SWAP_USDC_TOKEN_ID: '0.0.5449',
+        },
+        quiet,
+      ),
+    ).toThrow(/Circle USDC 0\.0\.456858/);
   });
 });
 
@@ -497,8 +594,12 @@ describe('config (step 3 additions)', () => {
     }
     expect(msg).toMatch(/INTERNAL_EVENTS_SECRET: must be at least 32/);
     expect(msg).not.toContain('short-secret-value');
-    expect(loadConfig({ HEDERA_NETWORK: 'mainnet', USDC_TOKEN_ID: '0.0.1' }).mirrorNodeUrl).toBe(
-      'https://mainnet.mirrornode.hedera.com',
-    );
+    expect(
+      loadConfig({
+        HEDERA_NETWORK: 'mainnet',
+        PAYMENT_USDC_TOKEN_ID: '0.0.456858',
+        SWAP_USDC_TOKEN_ID: '0.0.456858',
+      }).mirrorNodeUrl,
+    ).toBe('https://mainnet.mirrornode.hedera.com');
   });
 });

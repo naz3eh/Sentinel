@@ -282,6 +282,8 @@ describe('MCP /mcp (sentinel_check)', () => {
     expect(lines[0]).toMatch(/^RESIZE \(PRICE_IMPACT_EXCEEDED\): MOCK: /);
     expect(text).toContain('amountIn: 50000 HBAR');
     expect(text).toContain('largestPassingSize: 10000 HBAR');
+    // The report's USDC leg is the swap token (0.0.5449); it still shows as USDC.
+    expect(text).toMatch(/expectedOutput: [0-9.]+ USDC \(minOutput [0-9.]+ USDC/);
     expect(text).toContain('priceImpact: 5% (limit 1%)');
     expect(text).toContain(
       `settlementId: ${FAKE_TX_ID} (https://hashscan.io/testnet/transaction/0.0.9185802-1700000000-123456789)`,

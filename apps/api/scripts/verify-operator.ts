@@ -7,18 +7,11 @@
 // and whether the account is associated with USDC. Exits 1 on a key mismatch.
 import { hashscanAccountUrl } from '@sentinel/shared/mirror';
 import { parseOperatorKey } from '../src/hedera/client.js';
-import {
-  USDC_TESTNET,
-  fail,
-  isAssociated,
-  loadScriptConfig,
-  mirrorGet,
-  type MirrorAccount,
-} from './_common.js';
+import { fail, isAssociated, loadScriptConfig, mirrorGet, type MirrorAccount } from './_common.js';
 
 const config = loadScriptConfig(['operatorId', 'operatorKey']);
 const operatorId = config.operatorId!;
-const usdc = config.usdcTokenId ?? USDC_TESTNET;
+const usdc = config.paymentUsdcTokenId;
 
 const account = await mirrorGet<MirrorAccount>(config, `/api/v1/accounts/${operatorId}`).catch(
   (err: Error) => fail(err.message),

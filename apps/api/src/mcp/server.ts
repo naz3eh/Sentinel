@@ -74,13 +74,13 @@ export interface ExpectedPayment {
 }
 
 export function expectedPayment(
-  config: Pick<Config, 'network' | 'usdcTokenId' | 'sellerAccountId' | 'priceRaw'>,
+  config: Pick<Config, 'network' | 'paymentUsdcTokenId' | 'sellerAccountId' | 'priceRaw'>,
 ): ExpectedPayment | undefined {
   if (!config.sellerAccountId) return undefined;
   return {
     network: config.network,
     scheme: 'exact',
-    asset: config.usdcTokenId,
+    asset: config.paymentUsdcTokenId,
     payTo: config.sellerAccountId,
     amount: config.priceRaw,
   };
@@ -228,9 +228,9 @@ export function formatUnits(raw: string, decimals: number): string {
 
 const bpsPct = (bps: number): string => `${formatUnits(String(bps), 2)}%`;
 
-function symbol(tokenId: string, usdcTokenId: string): string {
+function symbol(tokenId: string, usdcTokenIds: readonly string[]): string {
   if (tokenId === HBAR_ID) return 'HBAR';
-  if (tokenId === usdcTokenId) return 'USDC';
+  if (usdcTokenIds.includes(tokenId)) return 'USDC';
   return tokenId;
 }
 
@@ -241,10 +241,11 @@ const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f]+/g, ' ')
 export function formatReportText(
   report: CheckReportT,
   settlement: Settlement | null,
-  usdcTokenId: string,
+  /** Token IDs shown as USDC: the swap USDC (what reports quote) and the payment USDC. */
+  usdcTokenIds: readonly string[],
 ): string {
-  const tin = symbol(report.tokenIn.id, usdcTokenId);
-  const tout = symbol(report.tokenOut.id, usdcTokenId);
+  const tin = symbol(report.tokenIn.id, usdcTokenIds);
+  const tout = symbol(report.tokenOut.id, usdcTokenIds);
   const amt = (raw: string, d: number, sym: string) => `${formatUnits(raw, d)} ${sym}`;
   const lines = [
     `${report.verdict.toUpperCase()} (${report.reasonCode}): ${oneLine(report.reason)}`,
@@ -446,7 +447,10 @@ export function createSentinelMcpServer(opts: SentinelMcpOptions): McpServer {
           settlement = p.data.settlement;
         }
 
-        const text = formatReportText(report, settlement, config.usdcTokenId);
+        const text = formatReportText(report, settlement, [
+          config.swapUsdcTokenId,
+          config.paymentUsdcTokenId,
+        ]);
         return {
           content: [{ type: 'text', text: sampleLine ? `${sampleLine}\n${text}` : text }],
           structuredContent: { report, settlement, sample: sampleLine !== undefined },

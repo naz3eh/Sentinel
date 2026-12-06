@@ -2,7 +2,16 @@ import { HederaEntityId, Network } from '@sentinel/shared';
 import { z } from 'zod';
 
 export const USDC_DECIMALS = 6;
-export const DEFAULT_TESTNET_USDC = '0.0.429274';
+/** Circle USDC on testnet: the x402 payment asset. Payment-token amounts are revenue/expenses. */
+export const DEFAULT_TESTNET_PAYMENT_USDC = '0.0.429274';
+/**
+ * SaucerSwap's test USDC on testnet: the swap leg. Circle USDC has no usable SaucerSwap testnet
+ * pool. Swap-token amounts are trading only and never revenue.
+ */
+export const DEFAULT_TESTNET_SWAP_USDC = '0.0.5449';
+export const DEFAULT_TESTNET_WHBAR = '0.0.15058';
+/** Circle USDC on mainnet. Both the payment and the swap token must be this. */
+export const MAINNET_USDC = '0.0.456858';
 export const DEFAULT_FACILITATOR_URL = 'https://x402.org/facilitator';
 export const DEFAULT_TESTNET_MIRROR_URL = 'https://testnet.mirrornode.hedera.com';
 export const DEFAULT_MAINNET_MIRROR_URL = 'https://mainnet.mirrornode.hedera.com';
@@ -16,7 +25,15 @@ export interface Config {
   network: HederaNetwork;
   /** Hedera account that receives x402 payments. Paid mode is off without it. */
   sellerAccountId: string | undefined;
-  usdcTokenId: string;
+  /** x402 payment asset (Circle USDC). Amounts in it are revenue and expenses. */
+  paymentUsdcTokenId: string;
+  /**
+   * USDC used for the swap leg of checks and trades. On testnet this is SaucerSwap's test USDC
+   * (0.0.5449), not the payment token; amounts in it are never revenue.
+   */
+  swapUsdcTokenId: string;
+  /** WHBAR token ID, or undefined when unset on mainnet. */
+  whbarTokenId: string | undefined;
   /** Price per check as a decimal USDC string, e.g. `0.01`. */
   priceUsdc: string;
   /** The same price in raw USDC units (6 decimals), e.g. `10000`. */
@@ -75,7 +92,11 @@ const EnvSchema = z.object({
       .pipe(Network),
   ).transform((v) => v ?? 'hedera:testnet'),
   SELLER_ACCOUNT_ID: optional(HederaEntityId),
+  PAYMENT_USDC_TOKEN_ID: optional(HederaEntityId),
+  /** Deprecated alias for PAYMENT_USDC_TOKEN_ID. */
   USDC_TOKEN_ID: optional(HederaEntityId),
+  SWAP_USDC_TOKEN_ID: optional(HederaEntityId),
+  WHBAR_TOKEN_ID: optional(HederaEntityId),
   X402_PRICE_USDC: optional(z.string()).transform((v) => v ?? '0.01'),
   X402_FACILITATOR_URL: optional(z.string().url()).transform((v) => v ?? DEFAULT_FACILITATOR_URL),
   HEDERA_OPERATOR_ID: optional(HederaEntityId),
@@ -109,7 +130,10 @@ const EnvSchema = z.object({
 });
 
 /** Read and validate config from an env-like record. Throws with a readable message. */
-export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+export function loadConfig(
+  env: Record<string, string | undefined> = process.env,
+  logger: { warn(msg: string): void } = console,
+): Config {
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -122,17 +146,38 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   } catch (err) {
     throw new Error(`Invalid API config: X402_PRICE_USDC: ${(err as Error).message}`);
   }
-  // The default USDC is the testnet token, so mainnet must name its USDC explicitly.
-  const usdcTokenId =
-    e.USDC_TOKEN_ID ?? (e.HEDERA_NETWORK === 'hedera:testnet' ? DEFAULT_TESTNET_USDC : undefined);
-  if (!usdcTokenId) {
-    throw new Error(`Invalid API config: USDC_TOKEN_ID is required on ${e.HEDERA_NETWORK}`);
+  const testnet = e.HEDERA_NETWORK === 'hedera:testnet';
+  // The defaults are testnet tokens, so mainnet must name its USDC explicitly.
+  if (e.PAYMENT_USDC_TOKEN_ID === undefined && e.USDC_TOKEN_ID !== undefined) {
+    logger.warn('config: USDC_TOKEN_ID is deprecated; use PAYMENT_USDC_TOKEN_ID instead.');
+  }
+  const paymentUsdcTokenId =
+    e.PAYMENT_USDC_TOKEN_ID ??
+    e.USDC_TOKEN_ID ??
+    (testnet ? DEFAULT_TESTNET_PAYMENT_USDC : undefined);
+  if (!paymentUsdcTokenId) {
+    throw new Error(`Invalid API config: PAYMENT_USDC_TOKEN_ID is required on ${e.HEDERA_NETWORK}`);
+  }
+  const swapUsdcTokenId = e.SWAP_USDC_TOKEN_ID ?? (testnet ? DEFAULT_TESTNET_SWAP_USDC : undefined);
+  if (!swapUsdcTokenId) {
+    throw new Error(`Invalid API config: SWAP_USDC_TOKEN_ID is required on ${e.HEDERA_NETWORK}`);
+  }
+  if (
+    e.HEDERA_NETWORK === 'hedera:mainnet' &&
+    (paymentUsdcTokenId !== MAINNET_USDC || swapUsdcTokenId !== MAINNET_USDC)
+  ) {
+    throw new Error(
+      `Invalid API config: on hedera:mainnet PAYMENT_USDC_TOKEN_ID (${paymentUsdcTokenId}) and ` +
+        `SWAP_USDC_TOKEN_ID (${swapUsdcTokenId}) must be the same token, Circle USDC ${MAINNET_USDC}`,
+    );
   }
   return {
     network: e.HEDERA_NETWORK,
     // The seller defaults to the operator, so one funded account is enough for a demo.
     sellerAccountId: e.SELLER_ACCOUNT_ID ?? e.HEDERA_OPERATOR_ID,
-    usdcTokenId,
+    paymentUsdcTokenId,
+    swapUsdcTokenId,
+    whbarTokenId: e.WHBAR_TOKEN_ID ?? (testnet ? DEFAULT_TESTNET_WHBAR : undefined),
     priceUsdc: e.X402_PRICE_USDC,
     priceRaw,
     facilitatorUrl: e.X402_FACILITATOR_URL,

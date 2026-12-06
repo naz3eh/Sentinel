@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, type Config } from '../src/config.js';
 
 export const ROOT_ENV_PATH = fileURLToPath(new URL('../../../.env', import.meta.url));
-export const USDC_TESTNET = '0.0.429274';
 
 export function fail(msg: string): never {
   console.error(`error: ${msg}`);

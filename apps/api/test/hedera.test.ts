@@ -7,7 +7,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createMockCheckService } from '../src/check/mock.js';
 import { loadConfig } from '../src/config.js';
 import { createHederaClient, parseOperatorKey } from '../src/hedera/client.js';
-import { inputExpenseEvent, publishPaidChecks, servicePaymentEvent } from '../src/hedera/events.js';
+import {
+  inputExpenseEvent,
+  publishPaidChecks,
+  servicePaymentEvent,
+  swapResultEvent,
+} from '../src/hedera/events.js';
 import {
   DisabledPublisher,
   FakeHcsPublisher,
@@ -117,6 +122,48 @@ describe('event builders', () => {
     const e = inputExpenseEvent({ ...base, providerResponse: { b: 2, a: 1 } }, config);
     expect(e.reportHash).toBe(`sha256:${canonicalHash({ a: 1, b: 2 })}`);
     expect(() => inputExpenseEvent(base, config)).toThrow(/providerResponse/);
+  });
+});
+
+describe('swapResultEvent', () => {
+  it('uses tokenIn as amount.asset and the swap token units for the outputs', async () => {
+    const r = await report();
+    expect(r.tokenOut).toEqual({ id: config.swapUsdcTokenId, decimals: 6 });
+    const swap = {
+      requestId: r.requestId,
+      tokenIn: r.tokenIn,
+      amountIn: r.amountIn,
+      expectedOut: r.expectedOutput,
+      receivedOut: '8900000000',
+      txId: '0.0.1111@1700000002.000000003',
+      reportHash: r.reportHash,
+      policyVersion: r.policyVersion,
+      counterparty: { id: '0.0.2661044', team: false },
+      feeTinybars: '5000000',
+    };
+    const e = swapResultEvent(swap, config, FIXED);
+    expect(HcsEvent.safeParse(e).success).toBe(true);
+    expect(e).toEqual({
+      v: '0.1.0',
+      type: 'swap_result',
+      requestId: 'hedera-test-0001',
+      network: 'hedera:testnet',
+      time: '2026-12-05T14:00:00.000Z',
+      amount: { raw: '500000000000', asset: '0.0.0', decimals: 8 },
+      counterparty: { id: '0.0.2661044', team: false },
+      policyVersion: 'mock-0',
+      reasonCode: 'OK',
+      reportHash: r.reportHash,
+      txId: swap.txId,
+      expectedOut: r.expectedOutput,
+      receivedOut: '8900000000',
+      feeTinybars: '5000000',
+    });
+    expect(
+      swapResultEvent({ ...swap, feeTinybars: undefined }, config).feeTinybars,
+    ).toBeUndefined();
+    expect(() => swapResultEvent({ ...swap, txId: 'pending' }, config)).toThrow(/real Hedera txId/);
+    expect(() => swapResultEvent({ ...swap, receivedOut: '-1' }, config)).toThrow();
   });
 });
 

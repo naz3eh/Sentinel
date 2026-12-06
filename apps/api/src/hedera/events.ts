@@ -4,8 +4,10 @@ import { USDC_DECIMALS, isTeamAccount, type TeamConfig } from '../config.js';
 import { canonicalHash, type PaidCheckRecord } from '../x402/paid-check.js';
 import type { HcsPublisher } from './publisher.js';
 
-// Builders for the HCS events our own x402 layer writes (revenue and expenses). Every builder
-// returns a schema-valid event or throws; publishers validate again before submitting.
+// Builders for the HCS events our own x402 layer writes (revenue and expenses), plus swap results.
+// Every builder returns a schema-valid event or throws; publishers validate again before submitting.
+// service_payment and input_expense are in the payment token (PAYMENT_USDC_TOKEN_ID). swap_result
+// is trading only: its amounts are in the swap legs' tokens and are never revenue.
 
 const TX_ID = /^0\.0\.[0-9]{1,10}@[0-9]{1,12}\.[0-9]{1,9}$/;
 
@@ -96,6 +98,62 @@ export function inputExpenseEvent(
     reportHash,
     txId: input.txId,
     ...(input.settlementId !== undefined ? { settlementId: input.settlementId } : {}),
+  });
+}
+
+export interface SwapResult {
+  requestId: string;
+  /** The token spent: HBAR `0.0.0`, or the swap USDC (SWAP_USDC_TOKEN_ID). Never the payment USDC on testnet. */
+  tokenIn: { id: string; decimals: number };
+  /** Raw units of tokenIn spent. */
+  amountIn: string;
+  /** Raw tokenOut units the check expected (tokenOut is the swap token for HBAR_TO_USDC). */
+  expectedOut: string;
+  /**
+   * Raw tokenOut units actually received, read back from the mirror node. For HBAR_TO_USDC this is
+   * in SWAP_USDC_TOKEN_ID units (SaucerSwap test USDC 0.0.5449 on testnet) and is never revenue.
+   */
+  receivedOut: string;
+  /** The real Hedera swap transaction, `0.0.X@s.n`. */
+  txId: string;
+  /** The check report the swap followed. */
+  reportHash: string;
+  policyVersion: string;
+  /** The pool or router traded against. */
+  counterparty: { id: string; team: boolean };
+  /** Network fee paid, in tinybars. */
+  feeTinybars?: string;
+  reasonCode?: string;
+}
+
+/**
+ * One executed swap. `amount.asset` is tokenIn; `expectedOut` / `receivedOut` are in the swap
+ * token's units (tokenOut). `receivedOut` is in SWAP_USDC_TOKEN_ID units on testnet and is never
+ * revenue: only service_payment events in the payment token count as revenue.
+ */
+export function swapResultEvent(
+  swap: SwapResult,
+  config: Pick<Config, 'network'>,
+  now: () => Date = () => new Date(),
+): HcsEventT {
+  if (!TX_ID.test(swap.txId)) {
+    throw new Error(`swap_result needs a real Hedera txId (0.0.X@s.n), got "${swap.txId}"`);
+  }
+  return HcsEvent.parse({
+    v: HCS_EVENT_VERSION,
+    type: 'swap_result',
+    requestId: swap.requestId,
+    network: config.network,
+    time: now().toISOString(),
+    amount: { raw: swap.amountIn, asset: swap.tokenIn.id, decimals: swap.tokenIn.decimals },
+    counterparty: swap.counterparty,
+    policyVersion: swap.policyVersion,
+    reasonCode: swap.reasonCode ?? 'OK',
+    reportHash: swap.reportHash,
+    txId: swap.txId,
+    expectedOut: swap.expectedOut,
+    receivedOut: swap.receivedOut,
+    ...(swap.feeTinybars !== undefined ? { feeTinybars: swap.feeTinybars } : {}),
   });
 }
 
