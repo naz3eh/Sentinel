@@ -29,7 +29,6 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@ensdomains/ensjs": "^5.4.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/better-sqlite3": "^9.6.0",

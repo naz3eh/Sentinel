@@ -12,7 +12,8 @@
     "dev:api": "pnpm --filter @sentinel/api dev",
     "dev:web": "pnpm --filter @sentinel/web dev",
     "demo:preflight": "pnpm --filter @sentinel/api exec tsx scripts/demo-preflight.ts",
-    "demo:associate": "pnpm --filter @sentinel/api exec tsx scripts/demo-associate.ts"
+    "demo:associate": "pnpm --filter @sentinel/api exec tsx scripts/demo-associate.ts",
+    "demo:arb": "pnpm --filter @sentinel/api exec tsx scripts/demo-arb.ts"
   },
   "devDependencies": {
     "eslint": "^10.16.0",

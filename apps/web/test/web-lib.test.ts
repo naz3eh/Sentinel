@@ -5,6 +5,7 @@ import { buildBooks } from '../src/lib/books';
 import { buildCheckBody, sourceAges } from '../src/lib/check';
 import { groupDecisions, verdictTone } from '../src/lib/decisions';
 import {
+  decodeHbarAddress,
   looksLikeEnsName,
   parseAgentContext,
   parseSentinelRecords,
@@ -226,13 +227,15 @@ describe('input sources (display only)', () => {
 
 describe('ENS record validation (records are untrusted)', () => {
   const GOOD = {
-    context: '{"service":"sentinel","v":1,"desc":"Paid pre-trade check","network":"hedera:testnet","pay":"x402"}',
+    context:
+      '{"service":"sentinel","v":1,"desc":"Paid pre-trade check","network":"hedera:testnet","pay":"x402"}',
     endpoint: 'https://api.example.com/v1/check',
     mcp: 'https://api.example.com/mcp',
     price: '0.01 USDC (0.0.429274)',
     seller: '0.0.11735699',
     topic: '0.0.11749094',
     network: 'hedera:testnet',
+    hbarAddress: '0.0.11735699',
   };
 
   it('accepts a well-formed record set', () => {
@@ -247,10 +250,17 @@ describe('ENS record validation (records are untrusted)', () => {
   it('rejects bad URLs, javascript:, http and credentials', () => {
     expect(validateHttpsUrl('not a url')).toEqual({ ok: false, error: 'not a valid URL' });
     expect(validateHttpsUrl('javascript:alert(1)')).toEqual({ ok: false, error: 'must use https' });
-    expect(validateHttpsUrl('http://api.example.com/v1/check')).toEqual({ ok: false, error: 'must use https' });
+    expect(validateHttpsUrl('http://api.example.com/v1/check')).toEqual({
+      ok: false,
+      error: 'must use https',
+    });
     expect(validateHttpsUrl('https://user:pw@api.example.com/mcp').ok).toBe(false);
     expect(validateHttpsUrl(null)).toEqual({ ok: false, error: 'not set' });
-    const r = parseSentinelRecords({ ...GOOD, endpoint: 'javascript:alert(1)', mcp: 'http://x.example/mcp' });
+    const r = parseSentinelRecords({
+      ...GOOD,
+      endpoint: 'javascript:alert(1)',
+      mcp: 'http://x.example/mcp',
+    });
     expect(r.endpoint).toBeNull();
     expect(r.mcp).toBeNull();
     expect(r.errors.endpoint).toBe('must use https');
@@ -269,9 +279,32 @@ describe('ENS record validation (records are untrusted)', () => {
       expect(validateHederaId(bad).ok, bad).toBe(false);
     }
     const r = parseSentinelRecords({ ...GOOD, seller: '0.0.abc', topic: '' });
-    expect(r.seller).toBeNull();
-    expect(r.errors.seller).toMatch(/Hedera ID/);
+    // The seller comes from the HBAR address record; a bad text record only warns.
+    expect(r.seller).toBe('0.0.11735699');
+    expect(r.sellerWarning).toMatch(/com.sentinel.seller is invalid/);
     expect(r.errors.topic).toBe('not set');
+  });
+
+  it('reads the seller from the HBAR address record (coin type 3030) and cross-checks it', () => {
+    // The live record on sentinel-check.eth: shard 0, realm 0, num 0xb31293 = 11735699.
+    expect(decodeHbarAddress('0x0000000000000000000000000000000000b31293')).toEqual({
+      ok: true,
+      value: '0.0.11735699',
+    });
+    expect(decodeHbarAddress(null)).toEqual({ ok: false, error: 'not set' });
+    expect(decodeHbarAddress('0x1234').ok).toBe(false);
+    expect(decodeHbarAddress('0x0000000100000000000000000000000000b31293').ok).toBe(false); // shard 1
+    expect(decodeHbarAddress('0x0000000000000000000200000000000000b31293').ok).toBe(false); // realm 2
+    expect(parseSentinelRecords(GOOD).sellerWarning).toBeNull();
+    const differ = parseSentinelRecords({ ...GOOD, seller: '0.0.999' });
+    expect(differ.seller).toBe('0.0.11735699');
+    expect(differ.sellerWarning).toMatch(/differ/);
+    const noCoin = parseSentinelRecords({ ...GOOD, hbarAddress: null });
+    expect(noCoin.seller).toBeNull();
+    expect(noCoin.sellerWarning).toMatch(/unconfirmed/);
+    expect(parseSentinelRecords({ ...GOOD, description: 'Sentinel\u0007 check' }).description).toBe(
+      'Sentinel  check',
+    );
   });
 
   it('parses agent-context JSON, ignoring extra fields and bad types', () => {
@@ -288,10 +321,21 @@ describe('ENS record validation (records are untrusted)', () => {
     );
     expect(r).toEqual({
       ok: true,
-      value: { service: 'sentinel', v: 1, desc: 'line1 line2', network: 'hedera:testnet', pay: 'x402' },
+      value: {
+        service: 'sentinel',
+        v: 1,
+        desc: 'line1 line2',
+        network: 'hedera:testnet',
+        pay: 'x402',
+      },
     });
-    const odd = parseAgentContext(JSON.stringify({ service: '<script>', v: 'one', network: 'eth:1' }));
-    expect(odd).toEqual({ ok: true, value: { service: null, v: null, desc: null, network: null, pay: null } });
+    const odd = parseAgentContext(
+      JSON.stringify({ service: '<script>', v: 'one', network: 'eth:1' }),
+    );
+    expect(odd).toEqual({
+      ok: true,
+      value: { service: null, v: null, desc: null, network: null, pay: null },
+    });
     expect(parseAgentContext('# Markdown agent')).toEqual({ ok: false, error: 'not JSON' });
     expect(parseAgentContext('[1,2]')).toEqual({ ok: false, error: 'not a JSON object' });
   });

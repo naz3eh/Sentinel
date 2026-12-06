@@ -17,10 +17,17 @@ export const ENS_KEYS = {
   seller: 'com.sentinel.seller',
   topic: 'com.sentinel.hcs-topic',
   network: 'com.sentinel.network',
+  description: 'description',
 } as const;
 
+/** SLIP-44 coin type for Hedera HBAR (ENSIP-9 multichain address record). */
+export const HBAR_COIN_TYPE = 3030n;
+
 export type RecordField = keyof typeof ENS_KEYS;
-export type RawRecords = Partial<Record<RecordField, string | null>>;
+export type RawRecords = Partial<Record<RecordField, string | null>> & {
+  /** Decoded HBAR address record (coin type 3030), `0.0.N`, or null when unset or undecodable. */
+  hbarAddress?: string | null;
+};
 
 export const MAX_URL_LEN = 256;
 export const MAX_SHORT_LEN = 64;
@@ -41,7 +48,12 @@ export interface SentinelRecords {
   mcp: string | null;
   /** Price per check, with units. */
   price: string | null;
+  /** Seller account: the name's HBAR address record (coin type 3030). */
   seller: string | null;
+  /** Set when com.sentinel.seller disagrees with the HBAR address record (or only one is set). */
+  sellerWarning: string | null;
+  /** The name's `description` text record, plain text, capped; display-only. */
+  description: string | null;
   topic: string | null;
   /** `ens`: read from ENS; `stub`: this deployment's settings (no name, no RPC, or no records). */
   source: 'stub' | 'ens';
@@ -50,7 +62,7 @@ export interface SentinelRecords {
   network: string | null;
   context: AgentContext | null;
   /** Per-field problem: missing or failed validation. Only set for ENS lookups. */
-  errors: Partial<Record<RecordField, string>>;
+  errors: Partial<Record<RecordField | 'hbarAddress', string>>;
   /** Why the lookup did not produce ENS records (shown next to stub values or empty fields). */
   lookupError: string | null;
   /** Link to the name in the Sepolia ENS app. */
@@ -79,7 +91,8 @@ export function validateHttpsUrl(v: string | null | undefined): Check<string> {
 export function validateHederaId(v: string | null | undefined): Check<string> {
   if (v == null || v.trim() === '') return { ok: false, error: 'not set' };
   const t = v; // exact match, no trimming: `^0.0.N$`
-  if (t.length > MAX_SHORT_LEN) return { ok: false, error: `longer than ${MAX_SHORT_LEN} characters` };
+  if (t.length > MAX_SHORT_LEN)
+    return { ok: false, error: `longer than ${MAX_SHORT_LEN} characters` };
   if (!/^0\.0\.\d{1,12}$/.test(t)) return { ok: false, error: 'not a Hedera ID (0.0.N)' };
   return { ok: true, value: t };
 }
@@ -97,7 +110,8 @@ export function validateNetwork(v: string | null | undefined): Check<string> {
 export function validatePrice(v: string | null | undefined): Check<string> {
   if (v == null || v.trim() === '') return { ok: false, error: 'not set' };
   const t = v.trim();
-  if (t.length > MAX_SHORT_LEN) return { ok: false, error: `longer than ${MAX_SHORT_LEN} characters` };
+  if (t.length > MAX_SHORT_LEN)
+    return { ok: false, error: `longer than ${MAX_SHORT_LEN} characters` };
   if (!/^\d{1,6}(\.\d{1,6})? USDC \(0\.0\.\d{1,12}\)$/.test(t)) {
     return { ok: false, error: 'not in the form "0.01 USDC (0.0.N)"' };
   }
@@ -111,7 +125,8 @@ const shortToken = (x: unknown, max: number): string | null =>
  *  of control characters; it is display-only. */
 export function parseAgentContext(v: string | null | undefined): Check<AgentContext> {
   if (v == null || v.trim() === '') return { ok: false, error: 'not set' };
-  if (v.length > MAX_CONTEXT_LEN) return { ok: false, error: `longer than ${MAX_CONTEXT_LEN} characters` };
+  if (v.length > MAX_CONTEXT_LEN)
+    return { ok: false, error: `longer than ${MAX_CONTEXT_LEN} characters` };
   let obj: unknown;
   try {
     obj = JSON.parse(v);
@@ -139,12 +154,59 @@ export function parseAgentContext(v: string | null | undefined): Check<AgentCont
   };
 }
 
+/**
+ * Decode an ENSIP-9 HBAR address record (20 bytes: shard uint32, realm uint64, num uint64) to
+ * `0.0.N`. Only shard 0 / realm 0 is accepted, and the result must match `^0\.0\.\d+$` exactly.
+ */
+export function decodeHbarAddress(hex: string | null | undefined): Check<string> {
+  if (hex == null || hex === '0x' || hex === '') return { ok: false, error: 'not set' };
+  if (!/^0x[0-9a-fA-F]{40}$/.test(hex)) return { ok: false, error: 'not a 20-byte HBAR address' };
+  const h = hex.slice(2);
+  const shard = BigInt('0x' + h.slice(0, 8));
+  const realm = BigInt('0x' + h.slice(8, 24));
+  const num = BigInt('0x' + h.slice(24, 40));
+  if (shard !== 0n || realm !== 0n)
+    return { ok: false, error: `not 0.0.N (shard ${shard}, realm ${realm})` };
+  const id = `0.0.${num}`;
+  return /^0\.0\.\d+$/.test(id) ? { ok: true, value: id } : { ok: false, error: 'not 0.0.N' };
+}
+
+/** Plain-text description: control characters stripped, capped. Display-only. */
+function plainText(v: string | null | undefined, max: number): string | null {
+  if (v == null) return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return t ? t.slice(0, max) : null;
+}
+
 /** Validate raw text records into Sentinel's fields, with an error per bad or missing field. */
-export function parseSentinelRecords(raw: RawRecords): Pick<
+export function parseSentinelRecords(
+  raw: RawRecords,
+): Pick<
   SentinelRecords,
-  'endpoint' | 'mcp' | 'price' | 'seller' | 'topic' | 'network' | 'context' | 'errors'
+  | 'endpoint'
+  | 'mcp'
+  | 'price'
+  | 'seller'
+  | 'sellerWarning'
+  | 'description'
+  | 'topic'
+  | 'network'
+  | 'context'
+  | 'errors'
 > {
   const errors: SentinelRecords['errors'] = {};
+  // The seller is the HBAR address record; com.sentinel.seller is a cross-check only.
+  const hbar = raw.hbarAddress ?? null;
+  const textSeller = raw.seller == null || raw.seller === '' ? null : validateHederaId(raw.seller);
+  let sellerWarning: string | null = null;
+  if (hbar && textSeller?.ok && textSeller.value !== hbar) {
+    sellerWarning = `HBAR address record (${hbar}) and com.sentinel.seller (${textSeller.value}) differ: do not pay until they match`;
+  } else if (hbar && textSeller && !textSeller.ok) {
+    sellerWarning = `com.sentinel.seller is invalid (${textSeller.error}); using the HBAR address record`;
+  } else if (!hbar && textSeller?.ok) {
+    sellerWarning = 'No HBAR address record: com.sentinel.seller is unconfirmed';
+  }
+  if (!hbar) errors.seller = errors.hbarAddress ?? 'HBAR address record not set';
   const take = <T>(field: RecordField, r: Check<T>): T | null => {
     if (r.ok) return r.value;
     errors[field] = r.error;
@@ -155,7 +217,9 @@ export function parseSentinelRecords(raw: RawRecords): Pick<
     endpoint: take('endpoint', validateHttpsUrl(raw.endpoint)),
     mcp: take('mcp', validateHttpsUrl(raw.mcp)),
     price: take('price', validatePrice(raw.price)),
-    seller: take('seller', validateHederaId(raw.seller)),
+    seller: hbar,
+    sellerWarning,
+    description: plainText(raw.description, MAX_DESC_LEN),
     topic: take('topic', validateHederaId(raw.topic)),
     network: take('network', validateNetwork(raw.network)),
     errors,
@@ -180,6 +244,8 @@ function stub(name: string | null, lookupError: string | null): SentinelRecords 
     mcp: api ? `${api}/mcp` : null,
     price: `${config.priceUsdc} USDC per check`,
     seller: config.sellerAccountId ?? null,
+    sellerWarning: null,
+    description: null,
     topic: config.topicId,
     source: 'stub',
     name,
@@ -197,6 +263,8 @@ function empty(name: string, lookupError: string, link = true): SentinelRecords 
     mcp: null,
     price: null,
     seller: null,
+    sellerWarning: null,
+    description: null,
     topic: null,
     source: 'ens',
     name,
@@ -238,9 +306,14 @@ export async function resolveSentinel(name: string): Promise<SentinelRecords> {
 
   const fields = Object.keys(ENS_KEYS) as RecordField[];
   // viem returns null for a missing resolver or record; a rejection is a real RPC or gateway error.
-  const settled = await Promise.allSettled(
-    fields.map((f) => c.getEnsText({ name: normalized, key: ENS_KEYS[f] })),
-  );
+  const [settled, coin] = await Promise.all([
+    Promise.allSettled(fields.map((f) => c.getEnsText({ name: normalized, key: ENS_KEYS[f] }))),
+    c
+      .getEnsAddress({ name: normalized, coinType: HBAR_COIN_TYPE })
+      .then((v) => ({ ok: true as const, v }))
+      .catch(() => ({ ok: false as const, v: null })),
+  ]);
+  const hbarCheck = coin.ok ? decodeHbarAddress(coin.v) : null;
   if (settled.every((s) => s.status === 'rejected')) {
     const msg = 'Could not reach Sepolia to resolve the name';
     return isDefault ? stub(normalized, msg) : empty(normalized, msg);
@@ -252,12 +325,16 @@ export async function resolveSentinel(name: string): Promise<SentinelRecords> {
     if (s.status === 'fulfilled') raw[f] = s.value ?? null;
     else failed.push(f);
   });
-  if (failed.length === 0 && fields.every((f) => raw[f] == null)) {
+  raw.hbarAddress = hbarCheck?.ok ? hbarCheck.value : null;
+  if (failed.length === 0 && fields.every((f) => raw[f] == null) && !raw.hbarAddress) {
     const msg = `${normalized} has no Sentinel records on Sepolia`;
     return isDefault ? stub(normalized, msg) : empty(normalized, msg);
   }
   const parsed = parseSentinelRecords(raw);
   for (const f of failed) parsed.errors[f] = 'lookup failed';
+  if (!coin.ok) parsed.errors.seller = 'HBAR address lookup failed';
+  else if (hbarCheck && !hbarCheck.ok)
+    parsed.errors.seller = `HBAR address record: ${hbarCheck.error}`;
   return {
     ...parsed,
     source: 'ens',

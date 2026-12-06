@@ -32,7 +32,11 @@ function RecordRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function Missing({ error }: { error?: string }) {
-  return <span className="text-zinc-400">{error ? `Invalid or missing (${error})` : 'Not configured'}</span>;
+  return (
+    <span className="text-zinc-400">
+      {error ? `Invalid or missing (${error})` : 'Not configured'}
+    </span>
+  );
 }
 
 function Resolver({
@@ -49,8 +53,10 @@ function Resolver({
   const network = (records?.network as HederaNetwork | null) ?? config.network;
 
   let note: ReactNode = null;
-  if (records?.source === 'stub') note = <Badge tone="amber">Not from ENS (deployment settings)</Badge>;
-  else if (records?.source === 'ens' && !records.lookupError) note = <Badge tone="green">Resolved from ENS</Badge>;
+  if (records?.source === 'stub')
+    note = <Badge tone="amber">Not from ENS (deployment settings)</Badge>;
+  else if (records?.source === 'ens' && !records.lookupError)
+    note = <Badge tone="green">Resolved from ENS</Badge>;
   else if (records?.lookupError) note = <Badge tone="red">Not resolved</Badge>;
 
   return (
@@ -80,22 +86,46 @@ function Resolver({
       </form>
       <dl className="mt-4">
         <RecordRow label="Check endpoint">
-          {records?.endpoint ? <span className="font-mono text-[13px]">{records.endpoint}</span> : <Missing error={err.endpoint} />}
+          {records?.endpoint ? (
+            <span className="font-mono text-[13px]">{records.endpoint}</span>
+          ) : (
+            <Missing error={err.endpoint} />
+          )}
         </RecordRow>
         <RecordRow label="MCP server">
-          {records?.mcp ? <span className="font-mono text-[13px]">{records.mcp}</span> : <Missing error={err.mcp} />}
+          {records?.mcp ? (
+            <span className="font-mono text-[13px]">{records.mcp}</span>
+          ) : (
+            <Missing error={err.mcp} />
+          )}
         </RecordRow>
+        {records?.description ? (
+          <RecordRow label="Description">
+            <span className="text-zinc-700">{records.description}</span>
+          </RecordRow>
+        ) : null}
         <RecordRow label="Price">{records?.price ?? <Missing error={err.price} />}</RecordRow>
         <RecordRow label="Seller account">
           {records?.seller ? (
-            <CopyId value={records.seller} href={hashscanAccountUrl(network, records.seller)} label="seller account" />
+            <CopyId
+              value={records.seller}
+              href={hashscanAccountUrl(network, records.seller)}
+              label="seller account"
+            />
           ) : (
             <Missing error={err.seller} />
           )}
+          {records?.sellerWarning ? (
+            <div className="mt-1 text-xs font-medium text-red-700">{records.sellerWarning}</div>
+          ) : null}
         </RecordRow>
         <RecordRow label="HCS topic">
           {records?.topic ? (
-            <CopyId value={records.topic} href={hashscanTopicUrl(network, records.topic)} label="HCS topic" />
+            <CopyId
+              value={records.topic}
+              href={hashscanTopicUrl(network, records.topic)}
+              label="HCS topic"
+            />
           ) : (
             <Missing error={err.topic} />
           )}
@@ -114,13 +144,20 @@ function Resolver({
       {records?.source === 'ens' && !records.lookupError && records.name ? (
         <p className="mt-3 text-xs text-zinc-500">
           Resolved from ENS on Sepolia:{' '}
-          <a className="text-indigo-600 hover:underline" href={records.appUrl ?? undefined} target="_blank" rel="noreferrer">
+          <a
+            className="text-indigo-600 hover:underline"
+            href={records.appUrl ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+          >
             {records.name}
           </a>
           . Records are untrusted and validated before use.
         </p>
       ) : null}
-      {records?.lookupError ? <p className="mt-3 text-xs text-zinc-500">{records.lookupError}.</p> : null}
+      {records?.lookupError ? (
+        <p className="mt-3 text-xs text-zinc-500">{records.lookupError}.</p>
+      ) : null}
       {records?.source === 'stub' ? (
         <p className="mt-1 text-xs text-zinc-500">
           These values come from this deployment&apos;s settings, not from ENS.
@@ -130,7 +167,15 @@ function Resolver({
   );
 }
 
-function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
+function Field({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  children: ReactNode;
+}) {
   return (
     <div>
       <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-zinc-600">
@@ -154,7 +199,8 @@ function Report({ result }: { result: Extract<SampleResult, { ok: true }> }) {
   const r = result.report;
   const inUnit = unitOf(r.network, r.tokenIn.id);
   const outUnit = unitOf(r.network, r.tokenOut.id);
-  const amt = (raw: string, dec: number, unit: string) => `${groupThousands(formatAmount(raw, dec))} ${unit}`;
+  const amt = (raw: string, dec: number, unit: string) =>
+    `${groupThousands(formatAmount(raw, dec))} ${unit}`;
   return (
     <div className="mt-6 rounded-xl border border-zinc-200 p-6">
       <div className="flex items-start justify-between gap-6">
@@ -170,14 +216,18 @@ function Report({ result }: { result: Extract<SampleResult, { ok: true }> }) {
           >
             {r.verdict}
           </p>
-          <p className="mt-2 max-w-md text-sm text-zinc-700">{r.reason || reasonText(r.reasonCode)}</p>
+          <p className="mt-2 max-w-md text-sm text-zinc-700">
+            {r.reason || reasonText(r.reasonCode)}
+          </p>
         </div>
         <Badge tone="neutral">Free sample · not logged as revenue</Badge>
       </div>
       <div className="mt-5 grid grid-cols-2 gap-x-10">
         <div>
           <Metric label="Size">{amt(r.amountIn, r.tokenIn.decimals, inUnit)}</Metric>
-          <Metric label="Expected output">{amt(r.expectedOutput, r.tokenOut.decimals, outUnit)}</Metric>
+          <Metric label="Expected output">
+            {amt(r.expectedOutput, r.tokenOut.decimals, outUnit)}
+          </Metric>
           <Metric label="Largest passing size">
             {r.largestPassingSize ? amt(r.largestPassingSize, r.tokenIn.decimals, inUnit) : 'None'}
           </Metric>
@@ -255,7 +305,12 @@ function TryCheck({ endpoint, fromEns }: { endpoint: string | null; fromEns: boo
         <fieldset disabled={!api || busy} className="contents">
           <div className="col-span-2">
             <Field label="Direction" htmlFor="dir">
-              <select id="dir" className={inputCls} value={form.direction} onChange={set('direction')}>
+              <select
+                id="dir"
+                className={inputCls}
+                value={form.direction}
+                onChange={set('direction')}
+              >
                 {(['HBAR_TO_USDC', 'USDC_TO_HBAR'] as Direction[]).map((d) => (
                   <option key={d} value={d}>
                     {d === 'HBAR_TO_USDC' ? 'HBAR → USDC' : 'USDC → HBAR'}
@@ -266,22 +321,47 @@ function TryCheck({ endpoint, fromEns }: { endpoint: string | null; fromEns: boo
           </div>
           <div className="col-span-2">
             <Field label={`Size (${inputUnit(form.direction)})`} htmlFor="size">
-              <input id="size" inputMode="decimal" className={cx(inputCls, 'text-right tabular-nums')} value={form.size} onChange={set('size')} />
+              <input
+                id="size"
+                inputMode="decimal"
+                className={cx(inputCls, 'text-right tabular-nums')}
+                value={form.size}
+                onChange={set('size')}
+              />
             </Field>
           </div>
           <div className="col-span-2">
             <Field label="Max price impact (bps)" htmlFor="impact">
-              <input id="impact" inputMode="numeric" className={cx(inputCls, 'text-right tabular-nums')} value={form.maxPriceImpactBps} onChange={set('maxPriceImpactBps')} />
+              <input
+                id="impact"
+                inputMode="numeric"
+                className={cx(inputCls, 'text-right tabular-nums')}
+                value={form.maxPriceImpactBps}
+                onChange={set('maxPriceImpactBps')}
+              />
             </Field>
           </div>
           <div className="col-span-2">
             <Field label="Max slippage (bps)" htmlFor="slip">
-              <input id="slip" inputMode="numeric" className={cx(inputCls, 'text-right tabular-nums')} value={form.maxSlippageBps} onChange={set('maxSlippageBps')} />
+              <input
+                id="slip"
+                inputMode="numeric"
+                className={cx(inputCls, 'text-right tabular-nums')}
+                value={form.maxSlippageBps}
+                onChange={set('maxSlippageBps')}
+              />
             </Field>
           </div>
           <div className="col-span-2">
             <Field label="Max oracle deviation (bps, optional)" htmlFor="dev">
-              <input id="dev" inputMode="numeric" placeholder="policy default" className={cx(inputCls, 'text-right tabular-nums')} value={form.maxOracleDeviationBps} onChange={set('maxOracleDeviationBps')} />
+              <input
+                id="dev"
+                inputMode="numeric"
+                placeholder="policy default"
+                className={cx(inputCls, 'text-right tabular-nums')}
+                value={form.maxOracleDeviationBps}
+                onChange={set('maxOracleDeviationBps')}
+              />
             </Field>
           </div>
           <div className="col-span-2">
