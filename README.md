@@ -2,6 +2,42 @@
 
 Sentinel sells an HBAR/USDC pre-swap check and runs a Hedera testnet treasury agent that buys the same check. The agent can wait, accept the quoted size, or choose a smaller size and request a new report. A buyer can use the service independently.
 
+## Live deployment
+
+Everything runs on **Hedera testnet**; ENS is on **Sepolia**.
+
+| What | Link |
+| --- | --- |
+| Web app (Discover, Decisions, Books) | https://sentinel-liart-three.vercel.app |
+| Demo video | https://www.loom.com/share/c228e32cff9e43a48a154bfe971a7430 |
+| API base URL | https://sentinel-fjrx.onrender.com |
+| API health | https://sentinel-fjrx.onrender.com/health |
+| Paid check (x402, `POST`) | https://sentinel-fjrx.onrender.com/v1/check (add `?mode=sample` for a free sample) |
+| MCP endpoint | https://sentinel-fjrx.onrender.com/mcp |
+| HCS audit topic | [0.0.11749094 on HashScan](https://hashscan.io/testnet/topic/0.0.11749094) |
+| ENS name | [sentinel-check.eth on Sepolia](https://sepolia.app.ens.domains/sentinel-check.eth) (Hedera address record → seller account) |
+| Seller / service account | [0.0.11735699 on HashScan](https://hashscan.io/testnet/account/0.0.11735699) |
+| Team accounts (never counted as revenue) | Test buyer [0.0.11736830](https://hashscan.io/testnet/account/0.0.11736830) · Treasury trader [0.0.11762215](https://hashscan.io/testnet/account/0.0.11762215) |
+| Payment and swap token | Circle USDC [0.0.429274](https://hashscan.io/testnet/token/0.0.429274) (testnet) |
+
+The API runs on Render's free tier. After a period of inactivity, the first request can take about 50 seconds while the service wakes up. Its idempotency store lives in `/tmp`, so the record of settled payments resets when the service restarts. Locally and on a host with a persistent volume, the store survives restarts (`IDEMPOTENCY_DB_PATH`).
+
+Try it:
+
+```sh
+# Unpaid request: returns 402 with the x402 payment terms
+curl -i -X POST https://sentinel-fjrx.onrender.com/v1/check \
+  -H 'content-type: application/json' \
+  -d '{"direction":"HBAR_TO_USDC","amountIn":"500000000","limits":{"maxPriceImpactBps":100,"maxSlippageBps":50}}'
+
+# Free sample report
+curl -s -X POST "https://sentinel-fjrx.onrender.com/v1/check?mode=sample" \
+  -H 'content-type: application/json' \
+  -d '{"direction":"HBAR_TO_USDC","amountIn":"500000000","limits":{"maxPriceImpactBps":100,"maxSlippageBps":50}}'
+```
+
+To pay for a check from your own testnet account, see [examples/README.md](examples/README.md).
+
 ## Run the no-wallet demo
 
 From the repository root, use Node 22 or later and pnpm 10.
